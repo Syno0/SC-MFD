@@ -549,6 +549,7 @@ const PP_STATE = {
   none: [T('No passphrase', 'Aucune phrase'), 'off'], sent: [T('Sent, waiting for the game', 'Envoyée, en attente du jeu'), 'warn'], ok: [T('Accepted by the game', 'Acceptée par le jeu'), 'ok'], rejected: [T('Rejected by the game', 'Refusée par le jeu'), 'crit'],
 };
 function renderPassphrase(s) {
+  $('#passphrase').hidden = !!s.public; // démo en ligne : ni phrase secrète ni redémarrage
   const a = s.auth;
   const el = $('#pp-state');
   const [text, level] = !s.bridge ? [T('Bridge unreachable', 'Pont injoignable'), 'off'] : PP_STATE[a?.state] ?? PP_STATE.none;

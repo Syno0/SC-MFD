@@ -193,6 +193,16 @@ Then open `http://<your-pc-ip>:8742/mfd.html` on the device.
 
 > **Warning:** the pages have no login. With `--host 0.0.0.0`, anyone on your network can read your telemetry and trigger in-game actions. Add `--no-trigger` to make it read-only.
 
+### Online demo (Docker)
+
+A server cannot reach the game, which only answers on the PC it runs on. `docker-compose.yml` therefore publishes the **demo mode** only, behind Traefik, at <https://mfd.sb-pro.fr>:
+
+```bash
+docker compose up -d --build
+```
+
+Visitors share the same simulated ship. To use the MFD with the game, install it on the gaming PC.
+
 ## Connecting to the game
 
 1. In the game options, turn on **Game Telemetry**. Also turn on **Game Telemetry Actions** to use the buttons, and **Debug Info** to show FPS and ping.
@@ -209,6 +219,7 @@ Add options after `--`, for example `npm start -- --port 9000`.
 | `--port <n>` | `MFD_PORT` | `8742` | Port used by the pages |
 | `--host <address>` | `MFD_HOST` | `127.0.0.1` | `0.0.0.0` opens the pages to your local network |
 | `--no-trigger` | `MFD_NO_TRIGGER=1` | off | Read-only: refuses every action |
+| `--public` | `MFD_PUBLIC=1` | off | Online demo: forces the demo mode, refuses restarts and passphrases, limits visitors |
 | `--game <host:port>` | `SC_GAME_ADDR` | `127.0.0.1:2942` | Address of the game's telemetry service |
 | `--game-dir <path>` | `SC_GAME_DIR` | auto | `StarCitizen` folder, if the game is installed in an unusual place |
 | `--no-gamelog` | | off | Never reads `Game.log` |

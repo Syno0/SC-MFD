@@ -18,6 +18,7 @@
 //   --mock-passphrase p  avec --mock : le faux jeu exige cette phrase (test de l'authentification 5.0)
 //   --real-gamelog     avec --mock : lire le vrai Game.log au lieu de la fausse session de démonstration
 //   --passphrase p     SC_TELEMETRY_PASSPHRASE  phrase secrète de la télémétrie (5.0) ; sinon USER.cfg, profil du jeu, saisie MFD
+//   --public           MFD_PUBLIC=1  démo en ligne : force --mock, refuse redémarrage et phrase secrète, limite les visiteurs
 //   --wait-port        attendre que le port se libère (utilisé quand le pont se relance lui-même)
 import http from 'node:http';
 import fs from 'node:fs';
@@ -44,8 +45,10 @@ const opt = (name, env, def) => {
   const i = argv.indexOf(`--${name}`);
   return i >= 0 && argv[i + 1] ? argv[i + 1] : process.env[env] ?? def;
 };
+const PUBLIC = flag('public') || process.env.MFD_PUBLIC === '1';
 const cfg = {
-  mock: flag('mock'),
+  mock: flag('mock') || PUBLIC,
+  public: PUBLIC,
   listActions: flag('list-actions'),
   game: opt('game', 'SC_GAME_ADDR', '127.0.0.1:2942'),
   port: Number(opt('port', 'MFD_PORT', 8742)),
@@ -68,6 +71,9 @@ function GAME_DIRS() {
   }
   return foundDirs;
 }
+// Démo en ligne : visiteurs inconnus, donc des bornes sur ce qu'ils peuvent consommer.
+const PUBLIC_MAX_CLIENTS = 60, PUBLIC_MAX_MSG_PER_S = 20;
+const PUBLIC_HOLO = 'DRAK_Cutlass_Black'; // le vaisseau du faux jeu ; tout le catalogue ferait 1,4 Go sur le disque
 
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a.map((x) => (typeof x === 'string' ? localize(x) : x))); // console en anglais
 
@@ -246,6 +252,7 @@ function statusPayload() {
     error: state.lastError,
     game: cfg.game,
     mock: cfg.mock,
+    public: cfg.public,
     triggerEnabled: cfg.triggerEnabled,
     lastFrameAt: state.lastFrameAt || null,
     frames: state.frames,
@@ -257,6 +264,7 @@ function statusPayload() {
 
 // Phrase collée dans une page. Elle n'est jamais renvoyée aux pages (seulement l'état et la source).
 function setPassphrase(p) {
+  if (cfg.public) return { ok: false, error: T('disabled in the online demo', 'désactivé dans la démo en ligne') };
   if (!passphrase) return { ok: false, error: T('bridge not ready yet', 'pont pas encore prêt') };
   const error = passphrase.save(p);
   if (error) return { ok: false, error };
@@ -289,7 +297,7 @@ function startGameLog() {
 // ---- redémarrage : relance une copie détachée du pont (mêmes options) puis quitte -------------------
 let restarting = false;
 function restartBridge(reason = 'requested by the page') {
-  if (restarting) return;
+  if (restarting || cfg.public) return;
   restarting = true;
   log(`[bridge] restarting (${reason})`);
   const args = [...process.argv.slice(1).filter((a) => a !== '--wait-port'), '--wait-port'];
@@ -349,7 +357,9 @@ function stripPre50Defaults(frame) {
 // actions. On n'accepte que nos propres pages (Origin = Host) et un Host local : localhost, une IP, ou un nom de machine du
 // réseau (sans point ou en .local) — un nom de domaine qui pointerait vers 127.0.0.1 (« DNS rebinding ») est refusé.
 // Pas d'Origin = programme local (appli, curl) ou simple lecture de page.
+// Démo en ligne : servie sous un nom de domaine et en HTTPS par Traefik, avec des données fictives : rien à protéger ici.
 function trusted(req) {
+  if (cfg.public) return true;
   const host = req.headers.host ?? '';
   let name;
   try { name = new URL(`http://${host}`).hostname; } catch { return false; }
@@ -361,22 +371,25 @@ function trusted(req) {
 const server = http.createServer(async (req, res) => {
   res.lang = langOf(req.url); // ?lang=fr, sinon anglais
   if (!trusted(req)) return sendJson(res, 403, { error: 'origin refused' });
-  const url = new URL(req.url, 'http://x');
   try {
+    const url = new URL(req.url, 'http://x'); // dans le try : une URL invalide (`//`) arrêterait sinon le pont
+    // démo en ligne : arrivée directe dans le MFD, sans le menu (explorer.html reste accessible)
+    if (cfg.public && (url.pathname === '/' || url.pathname === '/index.html')) { res.writeHead(302, { Location: `/mfd.html${url.search}`, 'Cache-Control': 'no-cache' }); return res.end(); }
     if (url.pathname === '/api/status') return sendJson(res, 200, statusPayload());
     if (url.pathname === '/api/frame') return sendJson(res, 200, { t: state.lastFrameAt || null, data: state.lastFrame });
-    if (url.pathname === '/api/restart' && req.method === 'POST') { sendJson(res, 200, { ok: true }); return restartBridge('HTTP'); }
+    if (url.pathname === '/api/restart' && req.method === 'POST') { if (cfg.public) return sendJson(res, 403, { error: T('disabled in the online demo', 'désactivé dans la démo en ligne') }); sendJson(res, 200, { ok: true }); return restartBridge('HTTP'); }
     if (url.pathname === '/api/passphrase' && req.method === 'POST') return sendJson(res, 200, setPassphrase((await readBody(req)).passphrase));
     if (url.pathname === '/api/session') return sendJson(res, 200, sessionPayload());
     if (url.pathname === '/api/schema') return sendJson(res, 200, getSchema());
     if (url.pathname === '/api/actions' && req.method === 'GET') {
-      if (url.searchParams.has('refresh') || !state.actions) await refreshActions();
+      if ((url.searchParams.has('refresh') && !cfg.public) || !state.actions) await refreshActions();
       return sendJson(res, 200, { actions: state.actions, error: state.actionsError, triggerEnabled: cfg.triggerEnabled });
     }
     if (url.pathname === '/api/actions/trigger' && req.method === 'POST') {
       const body = await readBody(req);
       return sendJson(res, 200, await triggerAction(body.action ?? body.action_name, body.hold_ms));
     }
+    if (url.pathname === '/api/holo' && cfg.public && url.searchParams.get('cls') !== PUBLIC_HOLO) return sendJson(res, 200, { ok: false, error: T('not available in the online demo', 'indisponible dans la démo en ligne') });
     if (url.pathname === '/api/holo') return sendJson(res, 200, await holo.get(url.searchParams.get('cls')).catch((e) => ({ ok: false, error: e.message })));
     if (url.pathname.startsWith('/api/')) return sendJson(res, 404, { error: 'not found' });
 
@@ -400,7 +413,7 @@ const server = http.createServer(async (req, res) => {
 // page → server: { type: 'trigger', id?, action, hold_ms? }  |  { type: 'list_actions' }  |  { type: 'restart' }
 //                | { type: 'set_passphrase', id?, passphrase } → passphrase_result {ok, error}
 // (server → page aussi : session = infos de Game.log)
-const wss = new WebSocketServer({ server, path: '/ws', verifyClient: ({ req }) => trusted(req) });
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 64 * 1024, verifyClient: ({ req }) => trusted(req) });
 wss.on('error', () => {}); // les erreurs d'écoute sont gérées par listen()
 
 function broadcast(msg) {
@@ -410,6 +423,8 @@ function broadcast(msg) {
 }
 
 wss.on('connection', (ws, req) => {
+  ws.on('error', () => {}); // trame invalide ou trop grosse : ws ferme la connexion ; sans écouteur, le pont s'arrêterait
+  if (cfg.public && wss.clients.size > PUBLIC_MAX_CLIENTS) return ws.close(1013, 'demo full');
   ws.lang = langOf(req.url);
   const send = (msg) => ws.send(localize(JSON.stringify(msg), ws.lang));
   log(`[ws] page connected from ${req.socket.remoteAddress} (${wss.clients.size} open)`);
@@ -417,14 +432,21 @@ wss.on('connection', (ws, req) => {
   if (state.actions || state.actionsError) send({ type: 'actions', actions: state.actions, error: state.actionsError });
   if (state.lastFrame) send({ type: 'frame', t: state.lastFrameAt, data: state.lastFrame });
   send({ type: 'session', data: sessionPayload() });
+  let second = 0, count = 0;
   ws.on('message', async (raw) => {
+    if (cfg.public) {
+      const s = Math.floor(Date.now() / 1000);
+      if (s !== second) { second = s; count = 0; }
+      if (++count > PUBLIC_MAX_MSG_PER_S) return;
+    }
     let msg;
     try { msg = JSON.parse(raw); } catch { return; }
+    if (!msg || typeof msg !== 'object') return; // `null` est un JSON valide
     if (msg.type === 'trigger') {
       const result = await triggerAction(msg.action, msg.hold_ms);
       send({ type: 'trigger_result', id: msg.id ?? null, action: msg.action, ...result });
     } else if (msg.type === 'list_actions') {
-      await refreshActions();
+      if (!cfg.public) await refreshActions(); // rediffusé à toutes les pages
     } else if (msg.type === 'set_passphrase') {
       send({ type: 'passphrase_result', id: msg.id ?? null, ...setPassphrase(msg.passphrase) });
     } else if (msg.type === 'restart') {

@@ -1,0 +1,47 @@
+# Démo en ligne de SC MFD. Le vrai jeu n'est joignable que sur le PC du joueur.
+# Réseau partagé avec Traefik, à créer une fois :
+#   docker network create --subnet 172.25.0.0/16 sc-mfd
+#   docker network connect --ip 172.25.0.2 sc-mfd traefik
+services:
+  web:
+    container_name: sc-mfd
+    image: sc-mfd
+    build: .
+    init: true # le pont ne gère pas SIGTERM : sans init, chaque arrêt attendrait 10 s
+    restart: unless-stopped
+    mem_limit: 256m
+    cpus: 0.5
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - holo_cache:/app/cache
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8742/api/status"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    # Chaque visite et chaque bouton pressé laissent une ligne de journal.
+    logging:
+      driver: json-file
+      options: { max-size: 5m, max-file: "2" }
+    networks:
+      sc-mfd:
+        ipv4_address: 172.25.0.3
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=sc-mfd"
+      - "traefik.http.routers.sc-mfd.rule=Host(`mfd.sb-pro.fr`)"
+      - "traefik.http.routers.sc-mfd.entrypoints=websecure"
+      - "traefik.http.routers.sc-mfd.tls.certresolver=myresolver"
+      - "traefik.http.routers.sc-mfd.middlewares=sc-mfd-compress"
+      - "traefik.http.middlewares.sc-mfd-compress.compress=true"
+      - "traefik.http.services.sc-mfd.loadbalancer.server.port=8742"
+
+volumes:
+  holo_cache:
+
+networks:
+  sc-mfd:
+    external: true
