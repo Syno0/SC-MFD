@@ -2,6 +2,12 @@
 
 Touchscreen MFD for Star Citizen: live ship and character telemetry, action buttons and 3D ship holograms, in the browser or as a desktop app.
 
+**[Try the live demo](https://mfd.sb-pro.fr)**: no installation, no game needed.
+
+**Best on a small touchscreen.** SC MFD is designed for 10" touchscreens placed next to your main monitor. It adapts well to any screen size, but that is where it works best.
+
+**Question or problem?** [Open an issue](https://github.com/Syno0/SC-MFD/issues/new).
+
 ![Flight page](docs/images/flight.webp)
 
 > Unofficial fan project, not affiliated with Cloud Imperium Games. The interface is currently in French only.
@@ -250,6 +256,8 @@ Add an HTML file to `public/` and use the client library:
 The variables are described in [docs/variables.md](docs/variables.md) (in French).
 
 ## Troubleshooting
+
+If nothing here helps, [open an issue](https://github.com/Syno0/SC-MFD/issues/new).
 
 - **The MFD stays disconnected:** check that Game Telemetry is on and that you have spawned, then run `npm run diag` (from source).
 - **No session data, or the passphrase is not found:** the game may be in an unusual folder. Run `setx SC_GAME_DIR "D:\path\to\StarCitizen"`, then restart the MFD.
