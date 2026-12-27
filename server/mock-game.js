@@ -4,6 +4,7 @@
 // Standalone:  node server/mock-game.js [port]   (default 2943)
 // Actions: the real 5.0 list (server/actions-5.0.json, from `npm run list-actions`); only a few have a visible effect.
 import * as grpc from '@grpc/grpc-js';
+import { T } from './i18n.js';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import { GameTelemetryService } from './proto.js';
@@ -120,13 +121,13 @@ export function createMockGame() {
         tracked_contract: {
           revision: 3,
           details: {
-            contract_id: 'demo', title: 'Élimination : cellule pirate près de Clio', giver_name: 'Crusader Security',
-            current_objective: { text: 'Neutraliser les cibles hostiles (3/5)' }, objectives_completed: 2, objectives_total: 4,
+            contract_id: 'demo', title: T('Elimination: Pirate Cell near Clio', 'Élimination : cellule pirate près de Clio'), giver_name: 'Crusader Security',
+            current_objective: { text: T('Neutralize Hostile Targets (3/5)', 'Neutraliser les cibles hostiles (3/5)') }, objectives_completed: 2, objectives_total: 4,
             ends_at_unix_ms: t0 + 45 * 60e3,
           },
         },
         crime_stat: pulse(t, 120, 40, 70) ? 2 : 0,
-        player_name: 'Pilote',
+        player_name: T('Pilot', 'Pilote'),
       },
       environment: {
         external_temperature: 21.4 + wave(t, 90) * 0.3,
@@ -245,7 +246,7 @@ export function createMockGame() {
           use_lag_pips: true, use_single_pips: false, use_fading_pips: true, gimbals_locked: false,
         },
         preset_index: 1,
-        preset_name: 'Assaut',
+        preset_name: T('Assault', 'Assaut'),
         weapons: [
           ...[1, 2, 3, 4].map((i) => ({ name: `KLWE_LaserRepeater_S3_${400 + i}`, is_powered: s.power, ready_to_fire: s.power && !nav && !(firing && i > 2), contained_in_preset: true })),
           { name: 'BEHR_BallisticGatling_S2_501', is_powered: s.power, ready_to_fire: s.power && !nav, contained_in_preset: false },
@@ -314,7 +315,7 @@ export function startMockGame(port = 2943, { intervalMs = 50, log = console.log,
   server.addService(GameTelemetryService.service, {
     TelemetryStream(call) {
       const err = denied(call);
-      if (err) { log('[mock-game] client refusé (phrase secrète)'); call.emit('error', err); return; }
+      if (err) { log('[mock-game] client refused (passphrase)'); call.emit('error', err); return; }
       log(`[mock-game] client connected`);
       // Comme le jeu (doc officielle) : `tracked_contract.details` envoyé une fois par révision et par client.
       let sentRevision = null;
@@ -344,7 +345,7 @@ export function startMockGame(port = 2943, { intervalMs = 50, log = console.log,
   return new Promise((resolve, reject) => {
     server.bindAsync(`127.0.0.1:${port}`, grpc.ServerCredentials.createInsecure(), (err, boundPort) => {
       if (err) return reject(err);
-      log(`[mock-game] fake GameTelemetryService on 127.0.0.1:${boundPort}${passphrase ? ' (phrase secrète exigée)' : ''}`);
+      log(`[mock-game] fake GameTelemetryService on 127.0.0.1:${boundPort}${passphrase ? ' (passphrase required)' : ''}`);
       resolve({ server, port: boundPort });
     });
   });
@@ -353,17 +354,17 @@ export function startMockGame(port = 2943, { intervalMs = 50, log = console.log,
 // ---- fausse session (remplace la lecture de Game.log en mode --mock) : même interface que startGameLogWatcher
 const MOCK_BUILD = { version: '5.0.202.46035', changelist: '13284307', env: 'ptu-sc-alpha-500-13284307-13189109', shard: 'ptu_euw1b_13284307_042' };
 const MOCK_EVENTS = [ // tirés au hasard toutes les ~25 s ; noms de joueurs inventés
-  ['Hornet Mk II (Anvil) détruit · combat · par Nova_Wing', 'info', 'ship'],
-  ['Gladius (Aegis) neutralisé · combat · par Raptor-7', 'info', 'ship'],
-  ['Nouvel objectif : Neutraliser les renforts', 'info', 'data'],
-  ['Objectif terminé : Neutraliser les éclaireurs', 'ok', 'check'],
-  ['Demande de hangar acceptée', 'ok', 'ship'],
-  ['Raffinage terminé à Port Tressler', 'ok', 'reactor'],
-  ['Arrow (Anvil) détruit · collision', 'info', 'ship'],
-  ['Cutter (Drake) neutralisé · éjection', 'info', 'ship'],
-  ['Achat : 10 × Medpen hemozal (CureLife) — 2 650 aUEC · Hospital Pharmacy', 'info', 'coin'],
-  ['Arrivée quantique : Clio', 'ok', 'radar'],
-  ['Plan reçu : Hofstede-S1 Mining Laser', 'ok', 'data'],
+  [T('Hornet Mk II (Anvil) destroyed · combat · by Nova_Wing', 'Hornet Mk II (Anvil) détruit · combat · par Nova_Wing'), 'info', 'ship'],
+  [T('Gladius (Aegis) disabled · combat · by Raptor-7', 'Gladius (Aegis) neutralisé · combat · par Raptor-7'), 'info', 'ship'],
+  [T('New Objective: Neutralize Reinforcements', 'Nouvel objectif : Neutraliser les renforts'), 'info', 'data'],
+  [T('Objective Complete: Neutralize Scouts', 'Objectif terminé : Neutraliser les éclaireurs'), 'ok', 'check'],
+  [T('Hangar Request Completed', 'Demande de hangar acceptée'), 'ok', 'ship'],
+  [T('Refinery Work Order completed at Port Tressler', 'Raffinage terminé à Port Tressler'), 'ok', 'reactor'],
+  [T('Arrow (Anvil) destroyed · collision', 'Arrow (Anvil) détruit · collision'), 'info', 'ship'],
+  [T('Cutter (Drake) disabled · ejection', 'Cutter (Drake) neutralisé · éjection'), 'info', 'ship'],
+  [T('Purchase: 10 × Medpen hemozal (CureLife) — 2,650 aUEC · Hospital Pharmacy', 'Achat : 10 × Medpen hemozal (CureLife) — 2 650 aUEC · Hospital Pharmacy'), 'info', 'coin'],
+  [T('Quantum arrival: Clio', 'Arrivée quantique : Clio'), 'ok', 'radar'],
+  [T('Received Blueprint: Hofstede-S1 Mining Laser', 'Plan reçu : Hofstede-S1 Mining Laser'), 'ok', 'data'],
 ];
 
 export function startMockSession({ intervalMs = 2000, onChange = () => {} } = {}) {
@@ -373,42 +374,42 @@ export function startMockSession({ intervalMs = 2000, onChange = () => {} } = {}
   const base = () => {
     const info = MOCK_BUILD;
     return {
-      file: '(simulation PTU)', branch: 'PTU', version: info.version, changelist: info.changelist, env: info.env, handle: 'Pilote', playerId: '1',
+      file: T('(PTU simulation)', '(simulation PTU)'), branch: 'PTU', version: info.version, changelist: info.changelist, env: info.env, handle: T('Pilot', 'Pilote'), playerId: '1',
       gameStartedAt: new Date(now - 52 * 60e3).toISOString(), logUpdatedAt: null,
       telemetryService: 'on', phase: 'pu',
       server: {
-        address: '35.190.42.17', port: 64310, shard: info.shard, region: 'euw1b', regionName: 'Europe Ouest',
+        address: '35.190.42.17', port: 64310, shard: info.shard, region: 'euw1b', regionName: T('Europe West', 'Europe Ouest'),
         locationId: '1', joinedAt: new Date(now - 43 * 60e3).toISOString(),
       },
       disconnect: null, joins: 1,
       zone: { armistice: false, monitored: true, jurisdiction: 'UEE', at: iso(9 * 60e3) },
       location: { raw: 'Stanton4_PortTressler', name: 'Port Tressler', area: 'microTech', at: iso(30 * 60e3) },
       contract: {
-        missionId: 'demo', title: 'Élimination : cellule pirate près de Clio', state: 'active',
-        objective: 'Neutraliser les cibles hostiles (3/5)', acceptedAt: iso(18 * 60e3), endedAt: null, progress: { done: 2, total: 4 },
+        missionId: 'demo', title: T('Elimination: Pirate Cell near Clio', 'Élimination : cellule pirate près de Clio'), state: 'active',
+        objective: T('Neutralize Hostile Targets (3/5)', 'Neutraliser les cibles hostiles (3/5)'), acceptedAt: iso(18 * 60e3), endedAt: null, progress: { done: 2, total: 4 },
       },
       missions: { completed: 3, failed: 1, ended: [] },
       gear: Object.fromEntries([
-        ['weapon_attach_hand_right', 'Fusil énergétique (Klaus & Werner)'], ['wep_stocked_2', 'Sniper balistique (Gemini)'],
-        ['wep_sidearm', 'Pistolet médical (CureLife)'], ['utility_attach_1', 'Multi-outil (Greycat)'],
+        ['weapon_attach_hand_right', T('Energy Rifle (Klaus & Werner)', 'Fusil énergétique (Klaus & Werner)')], ['wep_stocked_2', T('Ballistic Sniper Rifle (Gemini)', 'Sniper balistique (Gemini)')],
+        ['wep_sidearm', T('Medical Gun (CureLife)', 'Pistolet médical (CureLife)')], ['utility_attach_1', T('Multi-Tool (Greycat)', 'Multi-outil (Greycat)')],
         ['Armor_Helmet', 'Morningstar helmet (CDS)'], ['Armor_Torso', 'Morningstar core (CDS)'], ['Armor_Arms', 'Morningstar arms (CDS)'],
-        ['Armor_Legs', 'Morningstar legs (CDS)'], ['Armor_Undersuit', 'Sous-combinaison (RSI)'], ['backpack', 'Pembroke backpack (RSI)'],
-        ['medPen_attach_1', 'MédiPen (CureLife)'], ['grenade_attach_1', 'Grenade à fragmentation (Kastak Arms)'],
-        ['magazine_attach_1', 'Chargeur · Fusil énergétique'], ['magazine_attach_2', 'Chargeur · Fusil énergétique'],
+        ['Armor_Legs', 'Morningstar legs (CDS)'], ['Armor_Undersuit', T('Undersuit (RSI)', 'Sous-combinaison (RSI)')], ['backpack', 'Pembroke backpack (RSI)'],
+        ['medPen_attach_1', T('MedPen (CureLife)', 'MédiPen (CureLife)')], ['grenade_attach_1', T('Frag Grenade (Kastak Arms)', 'Grenade à fragmentation (Kastak Arms)')],
+        ['magazine_attach_1', T('Magazine · Energy Rifle', 'Chargeur · Fusil énergétique')], ['magazine_attach_2', T('Magazine · Energy Rifle', 'Chargeur · Fusil énergétique')],
       ].map(([port, name], n) => [port, { id: String(9000 + n), cls: port, name, at: iso(25 * 60e3) }])),
       party: {
-        ids: ['1', '2', '3'], names: { 2: 'Ailier-1' },
-        activity: [{ name: 'Ailier-1', what: 'Calibre un saut quantique', at: iso(2 * 60e3) }],
+        ids: ['1', '2', '3'], names: { 2: T('Wingman-1', 'Ailier-1') },
+        activity: [{ name: T('Wingman-1', 'Ailier-1'), what: T('Calibrating quantum travel', 'Calibre un saut quantique'), done: false, at: iso(2 * 60e3) }],
       },
       loading: false, transit: null,
       nav: { destination: 'Clio', label: 'Clio', start: 'microTech', fuel: 412500, at: iso(7 * 60e3), arrivedAt: null },
       ship: { cls: 'DRAK_Cutlass_Black', name: 'Cutlass Black (Drake)', piloting: true, at: iso(12 * 60e3) },
-      aboard: { name: 'Drake Cutlass Black', owner: 'Pilote', at: iso(12 * 60e3) },
+      aboard: { name: 'Drake Cutlass Black', owner: T('Pilot', 'Pilote'), at: iso(12 * 60e3) },
       combat: {
         kills: 2, shipKills: 3, deaths: 1,
         lastKill: { at: iso(90e3), victim: 'Buccaneer (Drake)', ship: null, weapon: null, cause: 'combat' },
         lastDeath: { at: iso(35 * 60e3), cause: 'collision', killer: null },
-        attacker: { name: 'PNJ pilote criminel (léger)', target: 'Cutlass Black (Drake)', at: iso(4 * 60e3), hits: 12 },
+        attacker: { name: T('NPC criminal pilot (light)', 'PNJ pilote criminel (léger)'), target: 'Cutlass Black (Drake)', at: iso(4 * 60e3), hits: 12 },
       },
       purchases: {
         total: 7850, count: 2, last: [
@@ -416,16 +417,16 @@ export function startMockSession({ intervalMs = 2000, onChange = () => {} } = {}
           { item: 'Volt rifle energy mag', qty: 8, price: 5200, shop: 'Port Tressler Live Fire', at: iso(29 * 60e3) },
         ],
       },
-      injuries: [{ part: 'bras gauche', key: 'left_arm', severity: 'légère', tier: 3, at: iso(20 * 60e3) }, { part: 'jambe droite', key: 'right_leg', severity: 'modérée', tier: 2, at: iso(12 * 60e3) }],
+      injuries: [{ part: T('left arm', 'bras gauche'), key: 'left_arm', severity: T('minor', 'légère'), tier: 3, at: iso(20 * 60e3) }, { part: T('right leg', 'jambe droite'), key: 'right_leg', severity: T('moderate', 'modérée'), tier: 2, at: iso(12 * 60e3) }],
       breathing: { suffocating: false, depressurized: false, at: null },
       events: [
-        ev(`Connecté à la shard euw1b · n° ${info.shard.split('_').pop()}`, 'ok', 'radar', 43 * 60e3),
-        ev('Contrat accepté : Élimination : cellule pirate près de Clio', 'info', 'data', 14 * 60e3),
-        ev('Nouvel objectif : Neutraliser les éclaireurs', 'info', 'data', 13 * 60e3),
-        ev('Objectif terminé : Neutraliser les éclaireurs', 'ok', 'check', 6 * 60e3),
-        ev('Nouvel objectif : Neutraliser les cibles hostiles', 'info', 'data', 6 * 60e3 - 2000),
-        ev('Talon (Esperia) détruit · combat · par Raptor-7', 'info', 'ship', 3 * 60e3),
-        ev('Buccaneer (Drake) neutralisé · combat · par Pilote', 'info', 'ship', 90e3),
+        ev(T(`Connected to shard euw1b · no. ${info.shard.split('_').pop()}`, `Connecté à la shard euw1b · n° ${info.shard.split('_').pop()}`), 'ok', 'radar', 43 * 60e3),
+        ev(T('Contract Accepted: Elimination: Pirate Cell near Clio', 'Contrat accepté : Élimination : cellule pirate près de Clio'), 'info', 'data', 14 * 60e3),
+        ev(T('New Objective: Neutralize Scouts', 'Nouvel objectif : Neutraliser les éclaireurs'), 'info', 'data', 13 * 60e3),
+        ev(T('Objective Complete: Neutralize Scouts', 'Objectif terminé : Neutraliser les éclaireurs'), 'ok', 'check', 6 * 60e3),
+        ev(T('New Objective: Neutralize Hostile Targets', 'Nouvel objectif : Neutraliser les cibles hostiles'), 'info', 'data', 6 * 60e3 - 2000),
+        ev(T('Talon (Esperia) destroyed · combat · by Raptor-7', 'Talon (Esperia) détruit · combat · par Raptor-7'), 'info', 'ship', 3 * 60e3),
+        ev(T('Buccaneer (Drake) disabled · combat · by Pilot', 'Buccaneer (Drake) neutralisé · combat · par Pilote'), 'info', 'ship', 90e3),
       ],
       eventSeq: 0,
     };
@@ -438,7 +439,7 @@ export function startMockSession({ intervalMs = 2000, onChange = () => {} } = {}
     const ph = qtPhase(), end = QT_START + QT_LEN;
     if (lastPhase < end && ph >= end) { // « Quantum Drive Arrived »
       state.nav = { ...state.nav, arrivedAt: state.logUpdatedAt };
-      state.events = [...state.events, ev(`Arrivée quantique : ${state.nav.label}`, 'ok', 'radar')].slice(-40);
+      state.events = [...state.events, ev(T(`Quantum arrival: ${state.nav.label}`, `Arrivée quantique : ${state.nav.label}`), 'ok', 'radar')].slice(-40);
     }
     if (lastPhase < QT_START && ph >= QT_START) state.nav = { ...state.nav, at: state.logUpdatedAt, arrivedAt: null };
     lastPhase = ph;

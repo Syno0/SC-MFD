@@ -26,4 +26,7 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/SC-MFD-Setup-*.exe dist/SHA256SUMS.txt --title "SC MFD $GITHUB_REF_NAME" --generate-notes
+        # The release may already exist if it was created by hand on GitHub: then only add the files.
+        run: |
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --verify-tag --title "SC MFD $GITHUB_REF_NAME" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" dist/SC-MFD-Setup-*.exe dist/SHA256SUMS.txt --clobber

@@ -16,7 +16,7 @@ const pp = createPassphraseSource({
   dirs: () => [process.env.SC_GAME_DIR, 'C:\\Program Files\\Roberts Space Industries\\StarCitizen', 'G:\\Games\\RSI\\StarCitizen'].filter(Boolean),
   branchDir: () => null,
 }).pick();
-console.log(`Phrase secrète : ${pp ? pp.source : 'aucune'}`);
+console.log(`Passphrase: ${pp ? pp.source : 'none'}`);
 const authMd = () => { const m = new grpc.Metadata(); if (pp) m.set('authorization', `Bearer ${pp.value}`); return m; };
 const root = await protobuf.load(path.join(path.dirname(fileURLToPath(import.meta.url)), '../proto/sc_telemetry_v1.proto'));
 const T = (n) => root.lookupType(`sc.game.telemetry.v1.${n}`);
@@ -32,8 +32,8 @@ async function reflect(svc) {
     call.write(req);
   }).finally(() => client.close());
 }
-console.log('Réflexion v1      :', await reflect('grpc.reflection.v1.ServerReflection'));
-console.log('Réflexion v1alpha :', await reflect('grpc.reflection.v1alpha.ServerReflection'));
+console.log('Reflection v1      :', await reflect('grpc.reflection.v1.ServerReflection'));
+console.log('Reflection v1alpha :', await reflect('grpc.reflection.v1alpha.ServerReflection'));
 
 // ---- 2. décodage wire
 function readVarint(buf, pos) {
@@ -89,15 +89,15 @@ let frames = 0;
 await new Promise((resolve) => {
   const call = client.makeServerStreamRequest('/sc.game.telemetry.v1.GameTelemetryService/TelemetryStream',
     () => Buffer.alloc(0), (b) => b, {}, authMd(), { deadline: Date.now() + secs * 1000 });
-  call.on('data', (b) => { frames++; try { walk(b, T('TelemetryStreamResponse'), '', seen); } catch (e) { console.log('décodage :', e.message); } });
+  call.on('data', (b) => { frames++; try { walk(b, T('TelemetryStreamResponse'), '', seen); } catch (e) { console.log('decoding:', e.message); } });
   call.on('error', resolve);
   call.on('status', resolve);
 });
 client.close();
-console.log(`\n${frames} frames en ${secs} s, ${seen.size} champs vus`);
+console.log(`\n${frames} frames in ${secs} s, ${seen.size} fields seen`);
 const unknown = [...seen].filter(([p, e]) => !e.known || p.includes('#'));
-console.log(`\nChamps INCONNUS (${unknown.length}) :`);
+console.log(`\nUNKNOWN fields (${unknown.length}):`);
 for (const [p, e] of unknown) console.log(`  ${p}  wire=${e.wire}  ×${e.count}  ex: ${[...e.values].join(' | ') || e.sample}`);
-console.log('\nTous les champs connus vus :');
+console.log('\nAll known fields seen:');
 for (const [p, e] of seen) if (e.known && !p.includes('#')) console.log(`  ${p}  ${[...e.values].slice(0, 4).join(' | ')}`);
 process.exit(0);

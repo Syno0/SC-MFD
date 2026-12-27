@@ -1,4 +1,5 @@
 // Grille personnalisable : placement, redimensionnement et masquage des widgets au doigt, sauvegarde locale.
+import { T } from '../i18n.js';
 import { WIDGETS } from './widgets.js';
 import { icon } from './icons.js';
 import { describePath } from './format.js';
@@ -177,8 +178,8 @@ export class Dashboard {
     }
     el.insertAdjacentHTML('beforeend', `<div class="w-edit">
         <div class="w-edit-name">${icon('move')}<span>${title}</span></div>
-        <button class="w-hide" type="button" aria-label="Masquer">${icon('eyeOff')}</button>
-        <div class="w-resize" aria-label="Redimensionner">${icon('resize')}</div></div>`);
+        <button class="w-hide" type="button" aria-label="${T('Hide', 'Masquer')}">${icon('eyeOff')}</button>
+        <div class="w-resize" aria-label="${T('Resize', 'Redimensionner')}">${icon('resize')}</div></div>`);
     this._place(el, it);
     this.root.append(el);
     let inst;

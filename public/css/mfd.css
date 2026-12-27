@@ -148,10 +148,11 @@ body.editing .widget.soon::after { display: none; }
 .w-content { height: 100%; transition: opacity .4s, filter .4s; }
 body.stale .w-content { opacity: .4; filter: saturate(.3); }
 body.stale main::after {
-  content: 'En attente des données du jeu…'; position: absolute; top: 1rem; left: 50%; transform: translateX(-50%);
+  content: 'Waiting for game data…'; position: absolute; top: 1rem; left: 50%; transform: translateX(-50%);
   padding: .7rem 1.6rem; border-radius: 2rem; background: rgba(6, 16, 30, .9); border: 1px solid var(--line-hi);
   color: var(--warn); font-size: 1.1rem; letter-spacing: .14em; text-transform: uppercase; z-index: 20; pointer-events: none;
 }
+:lang(fr) body.stale main::after { content: 'En attente des données du jeu…'; }
 body.stale.editing main::after { display: none; }
 
 /* attente du bloc véhicule (onglets Pilotage, Systèmes, Combat) */
@@ -914,3 +915,8 @@ body.stale[data-page="session"] .w-content { opacity: 1; filter: none; }
 .scr-map button.active, .scr-list button.active { border-color: var(--cyan); outline-color: var(--cyan); background: rgba(79, 195, 255, .24); }
 .scr-map button.active { border-color: #050d18; }
 .scr-note { margin: 1.2rem 0 0; font-size: 1.1rem; color: var(--dim); }
+
+/* langue de l'interface */
+.lang-row { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+.settings .lang-row button { align-items: center; justify-content: center; text-transform: none; }
+.settings .lang-row button.active { border-color: var(--cyan); background: rgba(79, 195, 255, .24); }

@@ -1,4 +1,5 @@
 // Briques HTML communes aux widgets.
+import { T } from '../i18n.js';
 import { icon } from './icons.js';
 import { describeValue, setText, setLevel, getPath } from './format.js';
 
@@ -11,30 +12,30 @@ export const ctx = { sc: null, toast: () => {} };
  */
 export async function triggerMatching(re, label) {
   const acts = ctx.sc?.actions;
-  if (!acts?.length) return ctx.toast(`${label} : commandes disponibles en 5.0 uniquement`, 'bad');
+  if (!acts?.length) return ctx.toast(T(`${label}: actions require 5.0`, `${label} : commandes disponibles en 5.0 uniquement`), 'bad');
   const a = acts.find((x) => re.test(x.action_name));
-  if (!a) return ctx.toast(`${label} : aucune action correspondante dans cette version`, 'bad');
+  if (!a) return ctx.toast(T(`${label}: no matching action in this version`, `${label} : aucune action correspondante dans cette version`), 'bad');
   const r = await ctx.sc.trigger(a.action_name);
-  ctx.toast(r.ok ? `${label} : commande envoyée` : `${label} : ${actionStatusText(r)}`, r.ok ? '' : 'bad');
+  ctx.toast(r.ok ? T(`${label}: command sent`, `${label} : commande envoyée`) : T(`${label}: ${actionStatusText(r)}`, `${label} : ${actionStatusText(r)}`), r.ok ? '' : 'bad');
 }
 
 /** Statuts de TriggerGameAction (énum officielle TriggerGameActionStatus) en clair. */
 const ACTION_STATUS = {
-  UNKNOWN_ACTION: 'action inconnue du jeu',
-  MAP_INACTIVE: 'indisponible ici (ex. action de vaisseau à pied)',
-  RATE_LIMITED: 'trop rapproché (200 ms mini, ou maintien en cours)',
-  FAILED: 'échec côté jeu',
-  HOLD_NOT_ALLOWED: 'cette action ne peut pas être maintenue',
-  FILTERED: 'bloquée par le jeu (menu, cinématique, pilote neutralisé)',
-  UNSPECIFIED: 'réponse vide du jeu',
+  UNKNOWN_ACTION: T('action unknown to the game', 'action inconnue du jeu'),
+  MAP_INACTIVE: T('unavailable here (e.g. ship action while on foot)', 'indisponible ici (ex. action de vaisseau à pied)'),
+  RATE_LIMITED: T('too soon (200 ms minimum, or hold in progress)', 'trop rapproché (200 ms mini, ou maintien en cours)'),
+  FAILED: T('failed in game', 'échec côté jeu'),
+  HOLD_NOT_ALLOWED: T('this action cannot be held', 'cette action ne peut pas être maintenue'),
+  FILTERED: T('blocked by the game (menu, cinematic, incapacitated pilot)', 'bloquée par le jeu (menu, cinématique, pilote neutralisé)'),
+  UNSPECIFIED: T('empty response from the game', 'réponse vide du jeu'),
 };
 export const actionStatusText = (r) => {
   const k = String(r?.status ?? '').replace(/^TRIGGER_GAME_ACTION_STATUS_/, '');
-  return ACTION_STATUS[k] ?? (r?.message || k || 'erreur');
+  return ACTION_STATUS[k] ?? (r?.message || k || T('error', 'erreur'));
 };
 
 /** Donnée absente : avant la 5.0 elle n'existe pas ; en 5.0 (frames avec `header`) le jeu ne la fournit pas dans ce contexte. */
-export const na50 = (f, where = '') => (f?.header ? `Non fourni par le jeu${where ? ' ' + where : ''}` : 'Disponible en 5.0');
+export const na50 = (f, where = '') => (f?.header ? T(`Not provided by the game${where ? ' ' + where : ''}`, `Non fourni par le jeu${where ? ' ' + where : ''}`) : T('Available in 5.0', 'Disponible en 5.0'));
 
 export const tile =({ label, body, sub = true }) => `
   <div class="tile">
@@ -55,7 +56,7 @@ export function bind(el) {
 }
 
 /** Message affiché quand une donnée n'existe qu'en 5.0 (ou que le véhicule n'en a pas). */
-export const unavailable = (text = 'Disponible en 5.0') => `<div class="na">${icon('alert')}<span>${text}</span></div>`;
+export const unavailable = (text = T('Available in 5.0', 'Disponible en 5.0')) => `<div class="na">${icon('alert')}<span>${text}</span></div>`;
 
 /**
  * Panneau de voyants : items [{path, label, map?}] ; map(v) → {text, level} (sinon describeValue).

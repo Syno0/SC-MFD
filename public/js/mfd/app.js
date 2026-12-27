@@ -1,5 +1,6 @@
 // MFD tactile : onglets, mode « Personnaliser », tiroir d'ajout, détection des nouvelles variables.
 import { SCTelemetry } from '../sc-telemetry.js';
+import { T, LOCALE, LANG, setLang, translatePage } from '../i18n.js';
 import { PAGES } from './pages.js';
 import { Dashboard, uidOf, readSaved } from './dashboard.js';
 import { WIDGETS, Journal, prettySeat } from './widgets.js';
@@ -11,6 +12,7 @@ import { ctx, triggerMatching } from './ui.js';
 import { createDamageFx } from './damage.js';
 import { createQuantumFx } from './quantum.js';
 
+translatePage();
 const $ = (s) => document.querySelector(s);
 const sc = new SCTelemetry();
 ctx.sc = sc;
@@ -123,9 +125,9 @@ sc.on('frame', (f) => {
 const NO_DATA_MS = 4000, LEAVING_MAX_MS = 8000;
 let vwHadVehicle = false, vwLostAt = 0, vwSeatAt = 0, vwSeat = '';
 const VW_CMDS = [
-  ['Alimentation', 'battery', 'v_power_toggle'], ['Systèmes prêts', 'check', 'v_flightready'], ['Moteurs', 'flame', 'v_power_toggle_thrusters'],
-  ['Armes', 'crosshair', 'v_power_toggle_weapons'], ['Boucliers', 'shield', 'v_power_toggle_shields'], ['Phares', 'lamp', 'v_lights'],
-  ['Portes', 'door', 'v_toggle_all_doors'], ['Verrouillage', 'lock', 'v_toggle_all_doorlocks'],
+  [T('Power', 'Alimentation'), 'battery', 'v_power_toggle'], [T('Flight Ready', 'Systèmes prêts'), 'check', 'v_flightready'], [T('Thrusters', 'Moteurs'), 'flame', 'v_power_toggle_thrusters'],
+  [T('Weapons', 'Armes'), 'crosshair', 'v_power_toggle_weapons'], [T('Shields', 'Boucliers'), 'shield', 'v_power_toggle_shields'], [T('Headlights', 'Phares'), 'lamp', 'v_lights'],
+  [T('Doors', 'Portes'), 'door', 'v_toggle_all_doors'], [T('Door Locks', 'Verrouillage'), 'lock', 'v_toggle_all_doorlocks'],
 ];
 main.insertAdjacentHTML('beforeend', `<div id="vehicle-wait" hidden>
   <div class="vw-holo"></div>
@@ -148,9 +150,9 @@ vwEl.addEventListener('click', (e) => {
   if (c) triggerMatching(new RegExp(`^${c[2]}$`), c[0]);
 });
 const VW_TEXT = {
-  leaving: ['Sortie du poste en cours', 'Fermeture de la liaison avec le véhicule…'],
-  seating: ['Installation au poste', 'Réception des données du véhicule…'],
-  idle: ['En attente d\'un véhicule', 'Installe-toi à un poste pour activer cet écran'],
+  leaving: [T('Leaving seat', 'Sortie du poste en cours'), T('Closing the vehicle link…', 'Fermeture de la liaison avec le véhicule…')],
+  seating: [T('Entering seat', 'Installation au poste'), T('Receiving vehicle data…', 'Réception des données du véhicule…')],
+  idle: [T('Waiting for a vehicle', 'En attente d\'un véhicule'), T('Take a seat to activate this screen', 'Installe-toi à un poste pour activer cet écran')],
 };
 function renderVehicleWait() {
   const page = PAGES.find((p) => p.id === state.page), f = sc.frame;
@@ -167,10 +169,10 @@ function renderVehicleWait() {
     if (mode === 'nodata') {
       const a = f.actor.state, role = SCTelemetry.short(a.crew_role), om = SCTelemetry.short(a.operator_mode);
       const known = (v) => v && !['UNSPECIFIED', 'INACTIVE'].includes(v);
-      const name = seatVehicle(a.seat_name) ?? sc.session?.aboard?.name ?? 'Véhicule'; // siège (télémétrie), sinon Game.log
-      const info = [known(role) ? enumFr(role) : prettySeat(a.seat_name ?? ''), known(om) ? `Mode ${enumFr(om).toLowerCase()}` : null].filter(Boolean).join(' · ');
+      const name = seatVehicle(a.seat_name) ?? sc.session?.aboard?.name ?? T('Vehicle', 'Véhicule'); // siège (télémétrie), sinon Game.log
+      const info = [known(role) ? enumFr(role) : prettySeat(a.seat_name ?? ''), known(om) ? T(`${enumFr(om)} mode`, `Mode ${enumFr(om).toLowerCase()}`) : null].filter(Boolean).join(' · ');
       setText(vwEl.querySelector('b'), name);
-      setText(vwEl.querySelector('small'), `${info}\nLe jeu ne transmet ni vitesse, ni énergie, ni état pour ce véhicule.`);
+      setText(vwEl.querySelector('small'), T(`${info}\nThe game sends no speed, power or status data for this vehicle.`, `${info}\nLe jeu ne transmet ni vitesse, ni énergie, ni état pour ce véhicule.`));
       vwEl.classList.toggle('pilot', role === 'PILOT');
       vwHolo.set(seatClass(a.seat_name), true);
     }
@@ -210,10 +212,10 @@ const statusEl = $('#status');
 function renderStatus() {
   const s = sc.status;
   let text, cls;
-  if (!s.bridge) [text, cls] = ['Pont hors ligne', 'bad'];
-  else if (s.link === 'streaming') [text, cls] = ['Jeu connecté', 'ok'];
-  else if (s.link === 'connected') [text, cls] = ['En attente du jeu', 'mid'];
-  else [text, cls] = ['Jeu non détecté', 'bad'];
+  if (!s.bridge) [text, cls] = [T('Bridge offline', 'Pont hors ligne'), 'bad'];
+  else if (s.link === 'streaming') [text, cls] = [T('Game connected', 'Jeu connecté'), 'ok'];
+  else if (s.link === 'connected') [text, cls] = [T('Waiting for game', 'En attente du jeu'), 'mid'];
+  else [text, cls] = [T('Game not detected', 'Jeu non détecté'), 'bad'];
   statusEl.className = `status ${cls}`;
   statusEl.querySelector('span').textContent = text;
 }
@@ -238,7 +240,7 @@ setInterval(() => {
   const live = sc.connected && Date.now() - state.lastFrame < 2500;
   document.body.classList.toggle('stale', !live);
   if (!live) renderVehicleWait(); // plus de frames : on laisse la place au bandeau « En attente des données du jeu »
-  $('#clock').textContent = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  $('#clock').textContent = new Date().toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
 }, 500);
 
 // ---------------------------------------------------------------- détection des variables
@@ -282,7 +284,7 @@ function refreshNewButton() {
   const n = state.fresh[state.page]?.length ?? 0;
   newBtn.hidden = !n;
   newBtn.querySelector('span').textContent = String(n);
-  newBtn.title = n > 1 ? `${n} nouvelles variables` : '1 nouvelle variable';
+  newBtn.title = n > 1 ? T(`${n} new variables`, `${n} nouvelles variables`) : T('1 new variable', '1 nouvelle variable');
 }
 newBtn.addEventListener('click', () => { setEdit(true); openDrawer(); });
 
@@ -304,16 +306,16 @@ resetBtn.addEventListener('click', () => {
   if (Date.now() < resetArmed) {
     resetArmed = 0;
     resetBtn.classList.remove('armed');
-    resetBtn.querySelector('span').textContent = 'Réinitialiser';
+    resetBtn.querySelector('span').textContent = T('Reset', 'Réinitialiser');
     dashboards[state.page].reset();
-    toast('Disposition par défaut restaurée');
+    toast(T('Default layout restored', 'Disposition par défaut restaurée'));
     return;
   }
   resetArmed = Date.now() + 3000;
   resetBtn.classList.add('armed');
-  resetBtn.querySelector('span').textContent = 'Confirmer ?';
+  resetBtn.querySelector('span').textContent = T('Confirm?', 'Confirmer ?');
   setTimeout(() => {
-    if (Date.now() >= resetArmed) { resetBtn.classList.remove('armed'); resetBtn.querySelector('span').textContent = 'Réinitialiser'; }
+    if (Date.now() >= resetArmed) { resetBtn.classList.remove('armed'); resetBtn.querySelector('span').textContent = T('Reset', 'Réinitialiser'); }
   }, 3100);
 });
 
@@ -327,10 +329,10 @@ function varRow(path, value, { fresh } = {}) {
   const { title, context } = describePath(path);
   const d = describeValue(path, value);
   return `<div class="d-row${fresh ? ' fresh' : ''}">
-    <div class="d-text"><b>${title}${fresh ? '<em>Nouveau</em>' : ''}</b><small>${context ? context + ' · ' : ''}${path}</small></div>
+    <div class="d-text"><b>${title}${fresh ? `<em>${T('New', 'Nouveau')}</em>` : ''}</b><small>${context ? context + ' · ' : ''}${path}</small></div>
     <span class="d-val" data-level="${d.level}">${d.text}${d.unit ? ' ' + d.unit : ''}</span>
-    ${fresh ? `<button class="btn ghost-btn" type="button" data-ignore="${path}">Ignorer</button>` : ''}
-    <button class="btn primary" type="button" data-add-var="${path}">${icon('plus')}<span>Ajouter</span></button></div>`;
+    ${fresh ? `<button class="btn ghost-btn" type="button" data-ignore="${path}">${T('Ignore', 'Ignorer')}</button>` : ''}
+    <button class="btn primary" type="button" data-add-var="${path}">${icon('plus')}<span>${T('Add', 'Ajouter')}</span></button></div>`;
 }
 
 function renderDrawer() {
@@ -342,15 +344,15 @@ function renderDrawer() {
   const others = [...vars.keys()].filter((p) => !covered(p, disp) && !fresh.includes(p));
   let html = '';
   if (fresh.length) {
-    html += `<section><h3>${icon('spark')} Nouvelles variables détectées <button class="btn ghost-btn" type="button" data-ignore-all>Tout ignorer</button></h3>
+    html += `<section><h3>${icon('spark')} ${T('New variables detected', 'Nouvelles variables détectées')} <button class="btn ghost-btn" type="button" data-ignore-all>${T('Ignore all', 'Tout ignorer')}</button></h3>
       ${fresh.map((p) => varRow(p, vars.get(p), { fresh: true })).join('')}</section>`;
   }
-  html += `<section><h3>Éléments masqués</h3>${hidden.length ? hidden.map((t) => `<div class="d-row">
-      <div class="d-icon">${icon(WIDGETS[t].icon)}</div><div class="d-text"><b>${WIDGETS[t].title}</b><small>Widget intégré</small></div>
-      <button class="btn primary" type="button" data-add-widget="${t}">${icon('plus')}<span>Ajouter</span></button></div>`).join('')
-    : '<p class="d-empty">Tous les éléments intégrés sont affichés.</p>'}</section>`;
-  html += `<section><h3>Autres variables disponibles <small>${others.length}</small></h3>${!sc.frame ? '<p class="d-empty">En attente des données du jeu…</p>'
-    : others.length ? others.map((p) => varRow(p, vars.get(p))).join('') : '<p class="d-empty">Toutes les variables de cet onglet sont affichées.</p>'}</section>`;
+  html += `<section><h3>${T('Hidden elements', 'Éléments masqués')}</h3>${hidden.length ? hidden.map((t) => `<div class="d-row">
+      <div class="d-icon">${icon(WIDGETS[t].icon)}</div><div class="d-text"><b>${WIDGETS[t].title}</b><small>${T('Built-in widget', 'Widget intégré')}</small></div>
+      <button class="btn primary" type="button" data-add-widget="${t}">${icon('plus')}<span>${T('Add', 'Ajouter')}</span></button></div>`).join('')
+    : T('<p class="d-empty">All built-in elements are shown.</p>', '<p class="d-empty">Tous les éléments intégrés sont affichés.</p>')}</section>`;
+  html += `<section><h3>${T('Other available variables', 'Autres variables disponibles')} <small>${others.length}</small></h3>${!sc.frame ? T('<p class="d-empty">Waiting for game data…</p>', '<p class="d-empty">En attente des données du jeu…</p>')
+    : others.length ? others.map((p) => varRow(p, vars.get(p))).join('') : T('<p class="d-empty">All variables for this tab are shown.</p>', '<p class="d-empty">Toutes les variables de cet onglet sont affichées.</p>')}</section>`;
   drawerBody.innerHTML = html;
 }
 
@@ -359,9 +361,9 @@ drawerBody.addEventListener('click', (e) => {
   if (!t) return;
   const dash = dashboards[state.page];
   if (t.dataset.addVar) {
-    if (!dash.add('var', { path: t.dataset.addVar })) toast('Plus de place : déplace ou masque un élément', 'bad');
+    if (!dash.add('var', { path: t.dataset.addVar })) toast(T('No room left: move or hide an element', 'Plus de place : déplace ou masque un élément'), 'bad');
   } else if (t.dataset.addWidget) {
-    if (!dash.add(t.dataset.addWidget)) toast('Plus de place : déplace ou masque un élément', 'bad');
+    if (!dash.add(t.dataset.addWidget)) toast(T('No room left: move or hide an element', 'Plus de place : déplace ou masque un élément'), 'bad');
   } else if (t.dataset.ignore) {
     seen[state.page].add(t.dataset.ignore); saveSeen(state.page);
   } else if ('ignoreAll' in t.dataset) {
@@ -384,7 +386,7 @@ function toast(text, cls = '') {
 
 $('#fs-btn').addEventListener('click', () => {
   if (document.fullscreenElement) document.exitFullscreen();
-  else document.documentElement.requestFullscreen?.().catch(() => toast('Plein écran refusé par le navigateur', 'bad'));
+  else document.documentElement.requestFullscreen?.().catch(() => toast(T('Full screen refused by the browser', 'Plein écran refusé par le navigateur'), 'bad'));
 });
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -418,17 +420,17 @@ function renderScreens(list) {
     const b = button(s);
     b.style.cssText = `left:${(s.bounds.x - x0) * k}rem;top:${(s.bounds.y - y0) * k}rem;width:${s.bounds.width * k}rem;height:${s.bounds.height * k}rem`;
     b.textContent = s.n;
-    b.setAttribute('aria-label', `Écran ${s.n}`);
+    b.setAttribute('aria-label', T(`Display ${s.n}`, `Écran ${s.n}`));
     return b;
   }));
   box.replaceChildren(...list.map((s) => {
     const b = button(s), name = document.createElement('b'), info = document.createElement('small');
-    name.textContent = `Écran ${s.n}`;
-    info.textContent = [s.label, `${s.width} × ${s.height}`, s.primary && 'principal', s.touch && 'tactile', s.current && 'MFD ici'].filter(Boolean).join(' · ');
+    name.textContent = T(`Display ${s.n}`, `Écran ${s.n}`);
+    info.textContent = [s.label, `${s.width} × ${s.height}`, s.primary && T('primary', 'principal'), s.touch && T('touch', 'tactile'), s.current && T('MFD here', 'MFD ici')].filter(Boolean).join(' · ');
     b.append(name, info);
     return b;
   }));
-  $('#scr-note').textContent = list.length > 1 ? 'Le choix est gardé au prochain lancement.' : 'Un seul écran détecté. Branche-en un autre : il apparaîtra ici.';
+  $('#scr-note').textContent = list.length > 1 ? T('Your choice is remembered next time.', 'Le choix est gardé au prochain lancement.') : T('Only one display detected. Plug in another one and it will appear here.', 'Un seul écran détecté. Branche-en un autre : il apparaîtra ici.');
 }
 async function openScreens() {
   renderScreens(await desktop.listDisplays());
@@ -448,7 +450,7 @@ screenModal.addEventListener('click', async (e) => {
   if (!b) return;
   closeScreens();
   if (b.classList.contains('active')) return;
-  if (!(await desktop.chooseDisplay(Number(b.dataset.screen)))) toast('Cet écran n\'est plus disponible', 'bad');
+  if (!(await desktop.chooseDisplay(Number(b.dataset.screen)))) toast(T('This display is no longer available', 'Cet écran n\'est plus disponible'), 'bad');
 });
 
 // ---------------------------------------------------------------- menu Système (mode Personnaliser) : redémarrer le pont / l'appli
@@ -478,11 +480,11 @@ restartMenu.addEventListener('click', (e) => {
   if (!what) return;
   openSettings(false);
   if (what === 'bridge') {
-    if (!sc.status.bridge) return toast('Pont injoignable : relance-le depuis l\'appli ou avec npm start', 'bad');
+    if (!sc.status.bridge) return toast(T('Bridge unreachable: restart it from the app or with npm start', 'Pont injoignable : relance-le depuis l\'appli ou avec npm start'), 'bad');
     sc.restartBridge();
-    toast('Redémarrage du pont…');
+    toast(T('Restarting the bridge…', 'Redémarrage du pont…'));
   } else {
-    toast(what === 'both' ? 'Redémarrage du pont et de l\'appli…' : 'Redémarrage de l\'appli…');
+    toast(what === 'both' ? T('Restarting the bridge and the app…', 'Redémarrage du pont et de l\'appli…') : T('Restarting the app…', 'Redémarrage de l\'appli…'));
     setTimeout(() => window.mfdDesktop?.restart(what === 'both'), 300);
   }
 });
@@ -506,7 +508,7 @@ asBox.addEventListener('click', (e) => {
     const key = b.parentElement.dataset.as, other = key === 'foot' ? 'seat' : 'foot';
     if (asCfg[other] === b.dataset.tab) asCfg[other] = asCfg[key]; // même onglet des deux côtés : on échange
     asCfg[key] = b.dataset.tab;
-    toast(`${key === 'foot' ? 'À pied' : 'Assis'} → ${PAGES.find((p) => p.id === b.dataset.tab).label}`);
+    toast(`${key === 'foot' ? T('On Foot', 'À pied') : T('Seated', 'Assis')} → ${PAGES.find((p) => p.id === b.dataset.tab).label}`);
   }
   localStorage.setItem('mfd.autoswitch', JSON.stringify(asCfg));
   renderAutoSwitch();
@@ -520,7 +522,7 @@ dmgBtn.classList.toggle('on', damageFx.enabled);
 dmgBtn.addEventListener('click', () => {
   damageFx.setEnabled(!damageFx.enabled);
   dmgBtn.classList.toggle('on', damageFx.enabled);
-  toast(damageFx.enabled ? 'Contour de dégâts activé' : 'Contour de dégâts désactivé');
+  toast(damageFx.enabled ? T('Damage outline on', 'Contour de dégâts activé') : T('Damage outline off', 'Contour de dégâts désactivé'));
 });
 
 // saut quantique : effet sur les bords + bandeau temps restant
@@ -530,17 +532,24 @@ qtBtn.classList.toggle('on', qtFx.enabled);
 qtBtn.addEventListener('click', () => {
   qtFx.setEnabled(!qtFx.enabled);
   qtBtn.classList.toggle('on', qtFx.enabled);
-  toast(qtFx.enabled ? 'Effet de saut quantique activé' : 'Effet de saut quantique désactivé');
+  toast(qtFx.enabled ? T('Quantum travel effect on', 'Effet de saut quantique activé') : T('Quantum travel effect off', 'Effet de saut quantique désactivé'));
 });
+
+// langue de l'interface : changement → la page se recharge
+for (const b of document.querySelectorAll('[data-lang]')) {
+  b.classList.toggle('active', b.dataset.lang === LANG);
+  b.addEventListener('click', () => { if (b.dataset.lang !== LANG) setLang(b.dataset.lang); });
+}
+window.mfdDesktop?.setLang?.(LANG); // menu de l'icône de la zone de notification
 
 // phrase secrète de la télémétrie (5.0) : le jeu la copie dans le presse-papiers, on la lit sans clavier (fenêtre non activable)
 const PP_STATE = {
-  none: ['Aucune phrase', 'off'], sent: ['Envoyée, en attente du jeu', 'warn'], ok: ['Acceptée par le jeu', 'ok'], rejected: ['Refusée par le jeu', 'crit'],
+  none: [T('No passphrase', 'Aucune phrase'), 'off'], sent: [T('Sent, waiting for the game', 'Envoyée, en attente du jeu'), 'warn'], ok: [T('Accepted by the game', 'Acceptée par le jeu'), 'ok'], rejected: [T('Rejected by the game', 'Refusée par le jeu'), 'crit'],
 };
 function renderPassphrase(s) {
   const a = s.auth;
   const el = $('#pp-state');
-  const [text, level] = !s.bridge ? ['Pont injoignable', 'off'] : PP_STATE[a?.state] ?? PP_STATE.none;
+  const [text, level] = !s.bridge ? [T('Bridge unreachable', 'Pont injoignable'), 'off'] : PP_STATE[a?.state] ?? PP_STATE.none;
   el.textContent = a?.source && a.state !== 'none' ? `${text} · ${a.source}` : text;
   el.dataset.level = level;
   $('#passphrase [data-pp="clear"]').hidden = !a?.saved;
@@ -549,7 +558,7 @@ sc.on('status', renderPassphrase);
 renderPassphrase(sc.status);
 async function readClipboard() {
   if (window.mfdDesktop?.readClipboard) return window.mfdDesktop.readClipboard();
-  try { return await navigator.clipboard.readText(); } catch { return prompt('Colle la phrase secrète du jeu :') ?? ''; }
+  try { return await navigator.clipboard.readText(); } catch { return prompt(T('Paste the Game Telemetry Passphrase:', 'Colle la phrase secrète du jeu :')) ?? ''; }
 }
 $('#passphrase').addEventListener('click', async (e) => {
   const what = e.target.closest('[data-pp]')?.dataset.pp;
@@ -558,16 +567,16 @@ $('#passphrase').addEventListener('click', async (e) => {
   let text = '';
   if (what === 'paste') {
     text = (await readClipboard())?.trim() ?? '';
-    if (!text) return toast("Presse-papiers vide : copie d'abord la phrase dans le menu du jeu", 'bad');
+    if (!text) return toast(T('Clipboard empty: copy the passphrase from the game options first', "Presse-papiers vide : copie d'abord la phrase dans le menu du jeu"), 'bad');
   }
   const r = await sc.setPassphrase(text);
-  if (!r.ok) return toast(`Phrase non enregistrée : ${r.error}`, 'bad');
-  toast(what === 'paste' ? 'Phrase enregistrée, connexion au jeu…' : 'Phrase effacée');
+  if (!r.ok) return toast(T(`Passphrase not saved: ${r.error}`, `Phrase non enregistrée : ${r.error}`), 'bad');
+  toast(what === 'paste' ? T('Passphrase saved, connecting to the game…', 'Phrase enregistrée, connexion au jeu…') : T('Passphrase cleared', 'Phrase effacée'));
 });
 
 let wasRestarting = false;
 sc.on('restarting', () => { wasRestarting = true; });
-sc.on('status', (s) => { if (wasRestarting && s.bridge) { wasRestarting = false; toast('Pont redémarré'); } });
+sc.on('status', (s) => { if (wasRestarting && s.bridge) { wasRestarting = false; toast(T('Bridge restarted', 'Pont redémarré')); } });
 
 showPage(location.hash.slice(1) || localStorage.getItem('mfd.page') || PAGES[0].id);
 const qs = new URLSearchParams(location.search);

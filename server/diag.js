@@ -8,7 +8,7 @@ const pp = createPassphraseSource({
   dirs: () => [process.env.SC_GAME_DIR, 'C:\\Program Files\\Roberts Space Industries\\StarCitizen', 'G:\\Games\\RSI\\StarCitizen'].filter(Boolean),
   branchDir: () => null,
 }).pick();
-console.log(`phrase secrète : ${pp ? pp.source : 'aucune'}`);
+console.log(`passphrase: ${pp ? pp.source : 'none'}`);
 const md = () => { const m = new grpc.Metadata(); if (pp) m.set('authorization', `Bearer ${pp.value}`); return m; };
 const targets = process.argv.slice(2).length ? process.argv.slice(2) : ['127.0.0.1:2942'];
 const probe = (addr) => new Promise((resolve) => {

@@ -1,4 +1,7 @@
 import { SCTelemetry, NO_READING } from './sc-telemetry.js';
+import { T, LOCALE, translatePage } from './i18n.js';
+
+translatePage();
 
 const $ = (id) => document.getElementById(id);
 const sc = new SCTelemetry();
@@ -11,12 +14,12 @@ function renderStatus(s) {
   bridge.textContent = s.bridge ? 'bridge ✓' : 'bridge ✗';
   bridge.className = `pill ${s.bridge ? 'ok' : 'bad'}`;
   const link = $('st-link');
-  const labels = { streaming: 'jeu : flux actif', connected: 'jeu : connecté, aucune frame', connecting: 'jeu : connexion…', disconnected: 'jeu : déconnecté', offline: 'jeu : —' };
+  const labels = { streaming: T('game: streaming', 'jeu : flux actif'), connected: T('game: connected, no frames', 'jeu : connecté, aucune frame'), connecting: T('game: connecting…', 'jeu : connexion…'), disconnected: T('game: disconnected', 'jeu : déconnecté'), offline: T('game: —', 'jeu : —') };
   link.textContent = labels[s.link] ?? s.link;
   link.className = `pill ${s.link === 'streaming' ? 'ok' : s.link === 'connected' || s.link === 'connecting' ? 'mid' : 'bad'}`;
-  link.title = s.link === 'connected' ? 'Le serveur gRPC répond, mais les frames ne commencent qu\'une fois spawné en jeu.' : '';
+  link.title = s.link === 'connected' ? T('The gRPC server responds, but frames only start once you have spawned in game.', 'Le serveur gRPC répond, mais les frames ne commencent qu\'une fois spawné en jeu.') : '';
   const auth = $('st-auth'), a = s.auth;
-  const authLabels = { none: ['phrase : aucune', ''], sent: ['phrase : envoyée', 'mid'], ok: ['phrase ✓', 'ok'], rejected: ['phrase refusée', 'bad'] };
+  const authLabels = { none: [T('passphrase: none', 'phrase : aucune'), ''], sent: [T('passphrase: sent', 'phrase : envoyée'), 'mid'], ok: [T('passphrase ✓', 'phrase ✓'), 'ok'], rejected: [T('passphrase rejected', 'phrase refusée'), 'bad'] };
   const [authText, authCls] = authLabels[a?.state] ?? authLabels.none;
   auth.textContent = authText;
   auth.className = `pill ${authCls}`;
@@ -34,16 +37,15 @@ $('st-auth').addEventListener('click', async () => {
   const src = $('st-auth').dataset.source;
   let text = '';
   try { text = await navigator.clipboard.readText(); } catch { /* refus du navigateur → saisie */ }
-  text = prompt(`Phrase secrète de la télémétrie (menu du jeu › Game Telemetry Passphrase).${src ? `
-Source actuelle : ${src}` : ''}
-Vide = effacer la phrase saisie ici.`, text.trim()) ?? null;
+  text = prompt(T(`Telemetry passphrase (game options › Game Telemetry Passphrase).${src ? `\nCurrent source: ${src}` : ''}\nEmpty = clear the passphrase entered here.`,
+    `Phrase secrète de la télémétrie (menu du jeu › Game Telemetry Passphrase).${src ? `\nSource actuelle : ${src}` : ''}\nVide = effacer la phrase saisie ici.`), text.trim()) ?? null;
   if (text === null) return;
   const r = await sc.setPassphrase(text.trim());
-  if (!r.ok) alert(`Phrase non enregistrée : ${r.error}`);
+  if (!r.ok) alert(T(`Passphrase not saved: ${r.error}`, `Phrase non enregistrée : ${r.error}`));
 });
 sc.on('stats', ({ fps, frames }) => {
   $('st-fps').textContent = `${fps} fps`;
-  $('st-frames').textContent = `${frames.toLocaleString('fr-FR')} frames`;
+  $('st-frames').textContent = `${frames.toLocaleString(LOCALE)} frames`;
 });
 renderStatus(sc.status);
 
@@ -82,17 +84,17 @@ function walk(type, value, prefix, depth, out) {
 }
 
 function fmt(field, v) {
-  if (v === undefined) return { text: '—', cls: 'nil', title: 'non envoyé (champ optional absent, ou parent absent)' };
+  if (v === undefined) return { text: '—', cls: 'nil', title: T('not sent (optional field missing, or parent missing)', 'non envoyé (champ optional absent, ou parent absent)') };
   if (v === null) return { text: 'null', cls: 'nil' };
   const t = field.type;
-  if (t.kind === 'enum') return { text: SCTelemetry.short(v), cls: 'enum', title: `${v}\nvaleurs : ${t.values.map(SCTelemetry.short).join(', ')}` };
+  if (t.kind === 'enum') return { text: SCTelemetry.short(v), cls: 'enum', title: T(`${v}\nvalues: ${t.values.map(SCTelemetry.short).join(', ')}`, `${v}\nvaleurs : ${t.values.map(SCTelemetry.short).join(', ')}`) };
   if (typeof v === 'boolean') return { text: v ? 'true' : 'false', cls: v ? 'on' : 'off' };
   if (typeof v === 'number') {
     if (FLOAT_TYPES.has(t.name)) {
-      if (v >= NO_READING * 0.999) return { text: 'FLT_MAX (pas de lecture)', cls: 'nil', title: String(v) };
+      if (v >= NO_READING * 0.999) return { text: T('FLT_MAX (no reading)', 'FLT_MAX (pas de lecture)'), cls: 'nil', title: String(v) };
       return { text: Number(v.toFixed(4)).toString(), cls: 'num', title: String(v) };
     }
-    return { text: v.toLocaleString('fr-FR'), cls: 'num', title: String(v) };
+    return { text: v.toLocaleString(LOCALE), cls: 'num', title: String(v) };
   }
   if (typeof v === 'string') return { text: v === '' ? '""' : v, cls: 'str', title: v };
   return { text: JSON.stringify(v), cls: 'str' };
@@ -169,7 +171,7 @@ function updateValues(flash) {
       const n = changeCount.get(r.path);
       el.children[2].textContent = n ? String(n) : '';
     } else {
-      const text = r.present ? (r.kind === 'group' && r.field.repeated && !r.item ? `${r.value.length} élément(s)` : '') : 'absent';
+      const text = r.present ? (r.kind === 'group' && r.field.repeated && !r.item ? T(`${r.value.length} item(s)`, `${r.value.length} élément(s)`) : '') : 'absent';
       if (v.textContent !== text) v.textContent = text;
       v.className = 'v nil';
     }
@@ -187,7 +189,7 @@ function onFrame(frame) {
       // a whole block appearing/disappearing (e.g. `vehicle` on entering a seat) = one log line
       const was = prevGroup.get(r.path);
       if (was !== undefined && was !== r.present && !r.field.repeated) {
-        addLog('sys', `${esc(r.path)} ${r.present ? 'apparu' : 'disparu'}`, now);
+        addLog('sys', `${esc(r.path)} ${r.present ? T('appeared', 'apparu') : T('disappeared', 'disparu')}`, now);
       }
       prevGroup.set(r.path, r.present);
       continue;
@@ -243,7 +245,7 @@ function addLog(cls, html, when = new Date()) {
   if ($('log-pause').checked && cls === 'chg') return;
   const li = document.createElement('li');
   li.className = cls;
-  li.innerHTML = `<span class="ts">${when.toLocaleTimeString('fr-FR')}.${String(when.getMilliseconds()).padStart(3, '0').slice(0, 1)}</span><span class="m">${html}</span>`;
+  li.innerHTML = `<span class="ts">${when.toLocaleTimeString(LOCALE)}.${String(when.getMilliseconds()).padStart(3, '0').slice(0, 1)}</span><span class="m">${html}</span>`;
   const list = $('log-list');
   const stick = list.scrollTop < 4;
   list.prepend(li);
@@ -254,10 +256,10 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 function logChange(when, r, old) {
   addLog('chg', `<b>${esc(r.path)}</b> <span class="old">${esc(fmt(r.field, old).text)} →</span> ${esc(fmt(r.field, r.value).text)}`, when);
 }
-sc.on('event', (type) => addLog('evt', `ÉVÉNEMENT ${esc(type)}`));
+sc.on('event', (type) => addLog('evt', T(`EVENT ${esc(type)}`, `ÉVÉNEMENT ${esc(type)}`)));
 let lastLink = null;
 sc.on('status', (s) => {
-  if (s.link !== lastLink) { addLog('sys', `lien jeu : ${esc(s.link)}${s.error ? ` — ${esc(s.error)}` : ''}`); lastLink = s.link; }
+  if (s.link !== lastLink) { addLog('sys', T(`game link: ${esc(s.link)}${s.error ? ` — ${esc(s.error)}` : ''}`, `lien jeu : ${esc(s.link)}${s.error ? ` — ${esc(s.error)}` : ''}`)); lastLink = s.link; }
 });
 $('log-clear').onclick = () => { $('log-list').textContent = ''; };
 
@@ -266,7 +268,7 @@ function renderActions(actions, error) {
   const box = $('act-list');
   box.textContent = '';
   if (!actions) {
-    box.innerHTML = `<p class="dim">${error ? esc(error) : 'En attente de la liste…'}</p>`;
+    box.innerHTML = `<p class="dim">${error ? esc(error) : T('Waiting for the list…', 'En attente de la liste…')}</p>`;
     $('act-count').textContent = '';
     return;
   }
@@ -301,7 +303,7 @@ function actionButton(a) {
   const b = document.createElement('button');
   b.className = `act${a.holdable ? ' hold' : ''}`;
   b.textContent = a.action_name;
-  b.title = a.holdable ? 'holdable : maintenir pour envoyer hold_ms' : a.category;
+  b.title = a.holdable ? T('holdable: hold to send hold_ms', 'holdable : maintenir pour envoyer hold_ms') : a.category;
   if (a.holdable) {
     let downAt = 0;
     b.addEventListener('pointerdown', (e) => { downAt = performance.now(); b.classList.add('pressing'); b.setPointerCapture(e.pointerId); });
@@ -326,6 +328,7 @@ async function sendAction(name, holdMs) {
 }
 
 sc.on('actions', renderActions);
+if (sc.actions || sc.actionsError) renderActions(sc.actions, sc.actionsError); // liste reçue pendant le chargement du schéma
 $('act-filter').addEventListener('input', () => renderActions(sc.actions, sc.actionsError));
 $('act-refresh').onclick = () => sc.refreshActions();
 $('act-manual').addEventListener('submit', (e) => {
@@ -356,14 +359,14 @@ $('btn-rec').onclick = () => {
     });
     btn.classList.add('rec');
     btn.textContent = '■ Stop (0)';
-    addLog('sys', 'enregistrement démarré (attention : contient le solde aUEC et des ids d\'entités)');
+    addLog('sys', T('recording started (note: it contains your aUEC balance and entity ids)', 'enregistrement démarré (attention : contient le solde aUEC et des ids d\'entités)'));
   } else {
     stopRec();
     download(`sc-telemetry-${stamp()}.json`, { recordedAt: new Date().toISOString(), frames: recording });
-    addLog('sys', `enregistrement terminé : ${recording.length} frames`);
+    addLog('sys', T(`recording stopped: ${recording.length} frames`, `enregistrement terminé : ${recording.length} frames`));
     recording = null;
     btn.classList.remove('rec');
-    btn.textContent = '● Enregistrer';
+    btn.textContent = T('● Record', '● Enregistrer');
   }
 };
 $('btn-snap').onclick = () => sc.frame && download(`sc-frame-${stamp()}.json`, { t: sc.frameAt, data: sc.frame });

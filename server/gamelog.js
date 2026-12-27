@@ -13,15 +13,16 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
+import { T } from './i18n.js';
 
 const BRANCHES = ['LIVE', 'PTU', 'EPTU', 'TECH-PREVIEW', 'HOTFIX'];
 const CHUNK = 256 * 1024;
 
 const REGIONS = [ // préfixe de la région dans le nom de shard (pub_euw1b_…)
-  ['euw', 'Europe Ouest'], ['eun', 'Europe Nord'], ['euc', 'Europe Centre'], ['use', 'États-Unis Est'],
-  ['usw', 'États-Unis Ouest'], ['usc', 'États-Unis Centre'], ['apse', 'Asie-Pacifique Sud-Est'],
-  ['apne', 'Asie-Pacifique Nord-Est'], ['ape', 'Asie-Pacifique Est'], ['aps', 'Asie-Pacifique Sud'],
-  ['aus', 'Australie'], ['sae', 'Amérique du Sud'],
+  ['euw', T('Europe West', 'Europe Ouest')], ['eun', T('Europe North', 'Europe Nord')], ['euc', T('Europe Central', 'Europe Centre')], ['use', T('US East', 'États-Unis Est')],
+  ['usw', T('US West', 'États-Unis Ouest')], ['usc', T('US Central', 'États-Unis Centre')], ['apse', T('Asia-Pacific Southeast', 'Asie-Pacifique Sud-Est')],
+  ['apne', T('Asia-Pacific Northeast', 'Asie-Pacifique Nord-Est')], ['ape', T('Asia-Pacific East', 'Asie-Pacifique Est')], ['aps', T('Asia-Pacific South', 'Asie-Pacifique Sud')],
+  ['aus', T('Australia', 'Australie')], ['sae', T('South America', 'Amérique du Sud')],
 ];
 const regionName = (code) => REGIONS.find(([p]) => code?.startsWith(p))?.[1] ?? null;
 
@@ -90,12 +91,12 @@ const cap = (w) => w.charAt(0).toUpperCase() + w.slice(1);
 /** Destination quantique : LOC_rs_ext_stan-magnus_jp1 → « Point de saut Stanton → Magnus », levski_all-001 → « Levski » */
 export function prettyPlace(raw) {
   if (!raw) return null;
-  if (/^MISSION_QT/i.test(raw)) return 'Balise de mission';
-  if (/^PartyMemberMarker/i.test(raw)) return 'Membre du groupe';
-  if (/^NavPoint/i.test(raw)) return 'Point de navigation';
+  if (/^MISSION_QT/i.test(raw)) return T('Mission marker', 'Balise de mission');
+  if (/^PartyMemberMarker/i.test(raw)) return T('Party member', 'Membre du groupe');
+  if (/^NavPoint/i.test(raw)) return T('Nav Point', 'Point de navigation');
   let m = raw.match(/([a-z]+)-([a-z]+)_jp\d*/i);
   const SYS = { stan: 'Stanton', pyro: 'Pyro', nyx: 'Nyx', magnus: 'Magnus', terra: 'Terra', castra: 'Castra' };
-  if (m) return `Point de saut ${SYS[m[1].toLowerCase()] ?? cap(m[1])} → ${SYS[m[2].toLowerCase()] ?? cap(m[2])}`;
+  if (m) return T(`${SYS[m[1].toLowerCase()] ?? cap(m[1])} → ${SYS[m[2].toLowerCase()] ?? cap(m[2])} Jump Point`, `Point de saut ${SYS[m[1].toLowerCase()] ?? cap(m[1])} → ${SYS[m[2].toLowerCase()] ?? cap(m[2])}`);
   const t = raw.replace(/^LOC_/i, '').replace(/^rs_(ext|int)_/i, '').replace(/_all\b/i, '').replace(/[-_]\d+$/, '');
   return spaced(t.replace(/-/g, ' ')).split(' ').map(cap).join(' ');
 }
@@ -107,32 +108,33 @@ function prettyLocation(raw) {
   const name = spaced(parts.length > 1 ? parts.slice(1).join('_') : raw);
   return { name, area: parts.length > 1 ? spaced(parts[0]) : null };
 }
-const REASONS = { Collision: 'collision', Ejection: 'éjection', Combat: 'combat', SelfDestruct: 'autodestruction', Crash: 'crash' };
+const REASONS = { Collision: 'collision', Ejection: T('ejection', 'éjection'), Combat: 'combat', SelfDestruct: T('self-destruct', 'autodestruction'), Crash: 'crash' };
 const DAMAGE = {
-  Crash: 'crash', Suicide: 'suicide', VehicleDestruction: 'destruction du vaisseau', Bullet: 'balle', Explosion: 'explosion',
-  Energy: 'tir énergétique', Melee: 'corps à corps', Collision: 'collision', Suffocation: 'asphyxie', Fall: 'chute',
-  BleedOut: 'hémorragie', Radiation: 'radiations', Hazard: 'environnement',
+  Crash: 'crash', Suicide: 'suicide', VehicleDestruction: T('vehicle destruction', 'destruction du vaisseau'), Bullet: T('bullet', 'balle'), Explosion: 'explosion',
+  Energy: T('energy weapon', 'tir énergétique'), Melee: T('melee', 'corps à corps'), Collision: 'collision', Suffocation: T('asphyxiation', 'asphyxie'), Fall: T('fall', 'chute'),
+  BleedOut: T('blood loss', 'hémorragie'), Radiation: T('radiation', 'radiations'), Hazard: T('hazard', 'environnement'),
 };
 /** Retire l'identifiant d'entité final (…_5171044411173) et le suffixe des vaisseaux PNJ (_PU_AI_CRIM). */
 const stripId = (n) => n?.replace(/_\d{6,}$/, '').replace(/_PU_AI_\w+$/, '').replace(/_PU$/, '') ?? n;
 const isShipClass = (n) => !!MAKERS[n?.split('_')[0]];
 const NPC_WORDS = {
-  Criminal: 'criminel', Pirate: 'pirate', UEE: 'UEE', Security: 'sécurité', Civilian: 'civil', Outlaw: 'hors-la-loi',
-  Vanduul: 'vanduul', Xenothreat: 'Xenothreat', Bounty: 'prime', Mercenary: 'mercenaire', Advocacy: 'Advocacy',
+  Criminal: T('criminal', 'criminel'), Pirate: 'pirate', UEE: 'UEE', Security: T('security', 'sécurité'), Civilian: T('civilian', 'civil'), Outlaw: T('outlaw', 'hors-la-loi'),
+  Vanduul: 'vanduul', Xenothreat: 'Xenothreat', Bounty: T('bounty', 'prime'), Mercenary: T('mercenary', 'mercenaire'), Advocacy: 'Advocacy',
 };
-const NPC_ROLES = { Pilot: 'pilote', Gunner: 'artilleur', Grunt: 'soldat', Guard: 'garde', Soldier: 'soldat', Crew: 'équipage', Sniper: 'tireur d’élite' };
-const NPC_SIZE = { Light: 'léger', Medium: 'moyen', Heavy: 'lourd', Elite: 'élite', Boss: 'chef' };
+const NPC_ROLES = { Pilot: T('pilot', 'pilote'), Gunner: T('gunner', 'artilleur'), Grunt: T('soldier', 'soldat'), Guard: T('guard', 'garde'), Soldier: T('soldier', 'soldat'), Crew: T('crew', 'équipage'), Sniper: T('sniper', 'tireur d’élite') };
+const NPC_SIZE = { Light: T('light', 'léger'), Medium: T('medium', 'moyen'), Heavy: T('heavy', 'lourd'), Elite: T('elite', 'élite'), Boss: T('boss', 'chef') };
 /** PU_Pilots-Human-Criminal-Pilot_Light → « PNJ pilote criminel (léger) » ; un joueur garde son pseudo. */
 export function prettyActor(raw) {
   const n = stripId(raw);
   if (!n || n === 'unknown') return null;
-  if (/^AIModule_Unmanned/i.test(n)) return 'Tourelle automatique';
+  if (/^AIModule_Unmanned/i.test(n)) return T('Automated turret', 'Tourelle automatique');
   if (!/^(PU_|NPC_|AI_)/.test(n) && !n.includes('Human-')) return n; // pseudo de joueur
   const words = (n.split('Human-')[1] ?? n.replace(/^(PU|NPC|AI)_/, '')).split(/[-_]/).filter(Boolean);
-  const role = words.map((w) => NPC_ROLES[w]).find(Boolean) ?? 'PNJ';
+  const role = words.map((w) => NPC_ROLES[w]).find(Boolean);
   const size = words.map((w) => NPC_SIZE[w]).find(Boolean);
   const rest = words.filter((w) => !NPC_ROLES[w] && !NPC_SIZE[w]).map((w) => NPC_WORDS[w] ?? w.toLowerCase());
-  return `PNJ ${[role, ...rest].join(' ')}${size ? ` (${size})` : ''}`;
+  const sz = size ? ` (${size})` : '';
+  return T(['NPC', ...rest, role].filter(Boolean).join(' ') + sz, ['PNJ', role, ...rest].filter(Boolean).join(' ') + sz);
 }
 const ITEM_MAKERS = {
   crlf: 'CureLife', grin: 'Greycat', behr: 'Behring', ksar: 'Kastak Arms', gmni: 'Gemini', klwe: 'Klaus & Werner', rrs: 'RRS',
@@ -140,14 +142,14 @@ const ITEM_MAKERS = {
 };
 // noms courants des armes / consommables (les armures gardent leur nom de produit)
 const ITEM_FR = [
-  [/^consumable healing\b.*/i, 'MédiPen'], [/^consumable\b\s*/i, ''], [/^gren frag\b/i, 'Grenade à fragmentation'],
-  [/^gren\b/i, 'Grenade'], [/^medgun\b.*vial/i, 'Fiole de pistolet médical'], [/^medgun\b/i, 'Pistolet médical'],
-  [/^multitool\b/i, 'Multi-outil'], [/^tractor\b/i, 'Rayon tracteur'], [/^rifle ballistic\b/i, 'Fusil balistique'],
-  [/^rifle energy\b/i, 'Fusil énergétique'], [/^sniper ballistic\b/i, 'Sniper balistique'], [/^sniper energy\b/i, 'Sniper énergétique'],
-  [/^smg ballistic\b/i, 'Pistolet-mitrailleur balistique'], [/^smg energy\b/i, 'Pistolet-mitrailleur énergétique'],
-  [/^pistol ballistic\b/i, 'Pistolet balistique'], [/^pistol energy\b/i, 'Pistolet énergétique'],
-  [/^shotgun ballistic\b/i, 'Fusil à pompe balistique'], [/^shotgun energy\b/i, 'Fusil à pompe énergétique'],
-  [/^lmg ballistic\b/i, 'Mitrailleuse balistique'], [/^lmg energy\b/i, 'Mitrailleuse énergétique'], [/^undersuit\b/i, 'Sous-combinaison'],
+  [/^consumable healing\b.*/i, T('MedPen', 'MédiPen')], [/^consumable\b\s*/i, ''], [/^gren frag\b/i, T('Frag Grenade', 'Grenade à fragmentation')],
+  [/^gren\b/i, 'Grenade'], [/^medgun\b.*vial/i, T('Medical Gun Refill', 'Fiole de pistolet médical')], [/^medgun\b/i, T('Medical Gun', 'Pistolet médical')],
+  [/^multitool\b/i, T('Multi-Tool', 'Multi-outil')], [/^tractor\b/i, T('Tractor Beam', 'Rayon tracteur')], [/^rifle ballistic\b/i, T('Ballistic Rifle', 'Fusil balistique')],
+  [/^rifle energy\b/i, T('Energy Rifle', 'Fusil énergétique')], [/^sniper ballistic\b/i, T('Ballistic Sniper Rifle', 'Sniper balistique')], [/^sniper energy\b/i, T('Energy Sniper Rifle', 'Sniper énergétique')],
+  [/^smg ballistic\b/i, T('Ballistic SMG', 'Pistolet-mitrailleur balistique')], [/^smg energy\b/i, T('Energy SMG', 'Pistolet-mitrailleur énergétique')],
+  [/^pistol ballistic\b/i, T('Ballistic Pistol', 'Pistolet balistique')], [/^pistol energy\b/i, T('Energy Pistol', 'Pistolet énergétique')],
+  [/^shotgun ballistic\b/i, T('Ballistic Shotgun', 'Fusil à pompe balistique')], [/^shotgun energy\b/i, T('Energy Shotgun', 'Fusil à pompe énergétique')],
+  [/^lmg ballistic\b/i, T('Ballistic LMG', 'Mitrailleuse balistique')], [/^lmg energy\b/i, T('Energy LMG', 'Mitrailleuse énergétique')], [/^undersuit\b/i, T('Undersuit', 'Sous-combinaison')],
 ];
 const ITEM_NOISE = /\b(msn|rwd|grey|gray|yellow|black|white|red|blue|green|tan|orange|purple|pink|brown|lux|[a-z]*\d+[a-z]*)\b/gi;
 /** crlf_consumable_healing_01 → « MédiPen (CureLife) » ; behr_rifle_ballistic_03_mag → « Chargeur · Fusil balistique (Behring) » */
@@ -158,14 +160,14 @@ function prettyItem(raw) {
   if (mag) name = name.replace(/\s*\bmag$/i, '');
   for (const [re, fr] of ITEM_FR) if (re.test(name)) { name = name.replace(re, fr).trim(); break; }
   name = cap(name || raw);
-  return `${mag ? 'Chargeur · ' : ''}${name}${ITEM_MAKERS[maker] ? ` (${ITEM_MAKERS[maker]})` : ''}`;
+  return `${mag ? T('Magazine · ', 'Chargeur · ') : ''}${name}${ITEM_MAKERS[maker] ? ` (${ITEM_MAKERS[maker]})` : ''}`;
 }
 const prettyShop = (raw) => spaced(raw.replace(/^SCShop_/i, '').replace(/_\d+$/, ''));
-const INJURY_SEV = { Minor: 'légère', Moderate: 'modérée', Major: 'grave', Severe: 'grave', Critical: 'critique' };
-const BODY = { 'left arm': 'bras gauche', 'right arm': 'bras droit', 'left leg': 'jambe gauche', 'right leg': 'jambe droite', head: 'tête', torso: 'torse', chest: 'torse' };
+const INJURY_SEV = { Minor: T('minor', 'légère'), Moderate: T('moderate', 'modérée'), Major: T('severe', 'grave'), Severe: T('severe', 'grave'), Critical: T('critical', 'critique') };
+const BODY = { 'left arm': T('left arm', 'bras gauche'), 'right arm': T('right arm', 'bras droit'), 'left leg': T('left leg', 'jambe gauche'), 'right leg': T('right leg', 'jambe droite'), head: T('head', 'tête'), torso: T('torso', 'torse'), chest: T('torso', 'torse') };
 /** Clé stable de la zone du corps (silhouette du MFD) : left_leg, head, torso… */
 const bodyKey = (part) => ({ chest: 'torso', body: 'torso' })[part] ?? part.replace(/\s+/g, '_');
-const fmtAuec = (n) => `${Math.round(n).toLocaleString('fr-FR')} aUEC`;
+const fmtAuec = (n) => `${T(Math.round(n).toLocaleString('en-GB'), Math.round(n).toLocaleString('fr-FR'))} aUEC`;
 
 // ---- équipement : emplacements suivis (port du log). Les accessoires d'arme (magazine_attach, optics_attach…)
 // et les ports du corps (tête, mobiGlas…) sont ignorés.
@@ -187,7 +189,7 @@ function syncProgress(s) {
   if (progress.done !== c.progress?.done || progress.total !== c.progress?.total) s.contract = { ...c, progress };
 }
 const MISSION_END = { COMPLETED: 'complete', FAILED: 'failed', ABANDONED: 'abandoned', EXPIRED: 'expired', WITHDRAWN: 'abandoned' };
-const END_FR = { complete: 'terminé', failed: 'échoué', abandoned: 'abandonné', expired: 'expiré' };
+const END_FR = { complete: T('Complete', 'terminé'), failed: T('Failed', 'échoué'), abandoned: T('Withdrawn', 'abandonné'), expired: T('Expired', 'expiré') };
 function missionEnded(s, line, id, state) {
   if (s.missions.ended.includes(id)) return false;
   s.missions = {
@@ -198,13 +200,13 @@ function missionEnded(s, line, id, state) {
   const c = s.contract;
   if (c?.missionId === id && c.state === 'active') {
     s.contract = { ...c, state, endedAt: ts(line) };
-    addEvent(s, line, `Contrat ${END_FR[state] ?? state}${c.title ? ' : ' + c.title : ''}`, state === 'complete' ? 'ok' : 'warn', 'data');
+    addEvent(s, line, T(`Contract ${END_FR[state] ?? state}${c.title ? ': ' + c.title : ''}`, `Contrat ${END_FR[state] ?? state}${c.title ? ' : ' + c.title : ''}`), state === 'complete' ? 'ok' : 'warn', 'data');
   }
   return true;
 }
 /** Activité d'un membre du groupe (calibrage quantique…), la plus récente en premier, 8 au plus. */
-function partyActivity(s, line, name, what) {
-  s.party = { ...s.party, activity: [{ name, what, at: ts(line) }, ...s.party.activity.filter((a) => a.name !== name)].slice(0, 8) };
+function partyActivity(s, line, name, what, done) {
+  s.party = { ...s.party, activity: [{ name, what, done, at: ts(line) }, ...s.party.activity.filter((a) => a.name !== name)].slice(0, 8) };
 }
 
 /** Mort du joueur (Actor Death et état Dead arrivent souvent à la suite → une seule mort comptée). */
@@ -219,7 +221,7 @@ function playerDied(s, line, cause, killer) {
   s.injuries = [];
   s.gear = {};
   s.breathing = { suffocating: false, depressurized: false, at };
-  addEvent(s, line, `Mort${cause ? ' · ' + cause : ''}${killer ? ` · tué par ${killer}` : ''}`, 'crit', 'alert');
+  addEvent(s, line, `${T('Death', 'Mort')}${cause ? ' · ' + cause : ''}${killer ? T(` · killed by ${killer}`, ` · tué par ${killer}`) : ''}`, 'crit', 'alert');
   return true;
 }
 
@@ -256,7 +258,7 @@ export function parseLine(s, line) {
     s.loading = false;
     s.party = { ...s.party, ids: [] };
     s.joins++;
-    addEvent(s, line, `Connecté à la shard ${region ?? '?'} · n° ${shard?.split('_').pop() ?? '?'}`, 'ok', 'radar');
+    addEvent(s, line, `${T('Connected to shard', 'Connecté à la shard')} ${region ?? '?'} · ${T('no.', 'n°')} ${shard?.split('_').pop() ?? '?'}`, 'ok', 'radar');
     return true;
   }
   if (line.includes('<Update Shard Id>') && (m = line.match(/New Shard Id: ([\w-]+)/)) && s.server && s.server.shard !== m[1]) {
@@ -268,7 +270,7 @@ export function parseLine(s, line) {
   if (line.includes('<Channel Disconnected>') && !line.includes('SC_Frontend')) {
     s.phase = 'disconnected';
     s.disconnect = { at: ts(line), reason: line.match(/reason="([^"]*)"/)?.[1] ?? null };
-    addEvent(s, line, `Déconnecté du serveur${s.disconnect.reason ? ' — ' + s.disconnect.reason : ''}`, 'warn', 'alert');
+    addEvent(s, line, `${T('Disconnected from server', 'Déconnecté du serveur')}${s.disconnect.reason ? ' — ' + s.disconnect.reason : ''}`, 'warn', 'alert');
     return true;
   }
 
@@ -286,35 +288,35 @@ export function parseLine(s, line) {
     if ((m = text.match(/^Entered (.+?) Jurisdiction/i))) { s.zone = { ...z, jurisdiction: m[1], at }; return true; }
     if (/^Entering Private Property/i.test(text)) {
       s.zone = { ...z, private: true, at };
-      addEvent(s, line, 'Entrée sur une propriété privée', 'warn', 'shield');
+      addEvent(s, line, T('Entering Private Property', 'Entrée sur une propriété privée'), 'warn', 'shield');
       return true;
     }
     if (/^Leaving Private Property/i.test(text)) {
       s.zone = { ...z, private: false, at };
-      addEvent(s, line, 'Sortie de la propriété privée', 'info', 'shield');
+      addEvent(s, line, T('Leaving Private Property', 'Sortie de la propriété privée'), 'info', 'shield');
       return true;
     }
     if ((m = text.match(/^Quantum Travel Calibration (Started|Complete) By (.+)$/i))) {
       const done = m[1].toLowerCase() === 'complete', who = m[2].trim();
       if (who === s.handle) return false;
-      partyActivity(s, line, who, done ? 'Calibrage quantique terminé' : 'Calibre un saut quantique');
-      addEvent(s, line, `${who} : ${done ? 'calibrage quantique terminé' : 'calibre un saut quantique'}`, done ? 'ok' : 'info', 'radar');
+      partyActivity(s, line, who, done ? T('Quantum calibration complete', 'Calibrage quantique terminé') : T('Calibrating quantum travel', 'Calibre un saut quantique'), done);
+      addEvent(s, line, done ? T(`${who}: quantum calibration complete`, `${who} : calibrage quantique terminé`) : T(`${who}: calibrating quantum travel`, `${who} : calibre un saut quantique`), done ? 'ok' : 'info', 'radar');
       return true;
     }
-    if (/^Transaction Complete/i.test(text)) { addEvent(s, line, 'Transaction effectuée', 'ok', 'coin'); return true; }
+    if (/^Transaction Complete/i.test(text)) { addEvent(s, line, T('Transaction Complete', 'Transaction effectuée'), 'ok', 'coin'); return true; }
     // sur la PTU les titres sont souvent vides (textes non localisés) : on garde l'événement sans titre
     if ((m = text.match(/^Contract (Accepted|Complete|Completed|Failed|Abandoned|Withdrawn|Shared)\b:?\s*(.*)$/i))) {
       const word = m[1].toLowerCase(), title = m[2].replace(/^:\s*/, '').trim() || null;
-      const tail = title ? ` : ${title}` : '';
+      const tail = title ? `${T(':', ' :')} ${title}` : '';
       if (word === 'accepted' || word === 'shared') {
         const id = missionId && !/^0+-/.test(missionId) ? missionId : null;
         s.contract = { missionId: id, title, state: 'active', objective: null, acceptedAt: at, endedAt: null, progress: null };
         syncProgress(s);
-        addEvent(s, line, `Contrat ${word === 'shared' ? 'partagé' : 'accepté'}${tail}`, 'info', 'data');
+        addEvent(s, line, `${T('Contract', 'Contrat')} ${word === 'shared' ? T('Shared', 'partagé') : T('Accepted', 'accepté')}${tail}`, 'info', 'data');
       } else {
         const state = word.startsWith('complete') ? 'complete' : word === 'failed' ? 'failed' : 'abandoned';
         s.contract = { ...(s.contract ?? { missionId, title, objective: null, acceptedAt: null }), title: title ?? s.contract?.title ?? null, state, endedAt: at };
-        addEvent(s, line, `Contrat ${state === 'complete' ? 'terminé' : state === 'failed' ? 'échoué' : 'abandonné'}${tail}`,
+        addEvent(s, line, `${T('Contract', 'Contrat')} ${END_FR[state]}${tail}`,
           state === 'complete' ? 'ok' : 'warn', 'data');
       }
       return true;
@@ -322,37 +324,37 @@ export function parseLine(s, line) {
     if ((m = text.match(/^New Objective\b:?\s*(.*)$/i))) {
       const obj = m[1].replace(/^:\s*/, '').trim();
       if (obj && s.contract?.state === 'active') s.contract = { ...s.contract, objective: obj };
-      addEvent(s, line, obj ? `Nouvel objectif : ${obj}` : 'Nouvel objectif', 'info', 'data');
+      addEvent(s, line, obj ? T(`New Objective: ${obj}`, `Nouvel objectif : ${obj}`) : T('New Objective', 'Nouvel objectif'), 'info', 'data');
       return true;
     }
     if ((m = text.match(/^Objective Complete\b:?\s*(.*)$/i))) {
       const obj = m[1].replace(/^:\s*/, '').trim();
-      addEvent(s, line, obj ? `Objectif terminé : ${obj}` : 'Objectif terminé', 'ok', 'check');
+      addEvent(s, line, obj ? T(`Objective Complete: ${obj}`, `Objectif terminé : ${obj}`) : T('Objective Complete', 'Objectif terminé'), 'ok', 'check');
       return true;
     }
     if (!text) return false;
     if ((m = text.match(/^(?:(\w+) )?Injury Detected - (.+?) - Tier (\d)/i))) {
-      const part = m[2].trim(), severity = INJURY_SEV[cap(m[1]?.toLowerCase() ?? '')] ?? m[1]?.toLowerCase() ?? null;
+      const part = m[2].trim(), rawSev = m[1], severity = INJURY_SEV[cap(m[1]?.toLowerCase() ?? '')] ?? m[1]?.toLowerCase() ?? null;
       const partFr = BODY[part.toLowerCase()] ?? part.toLowerCase(), tier = Number(m[3]);
       s.injuries = [...s.injuries.filter((i) => i.part !== partFr), { part: partFr, key: bodyKey(part.toLowerCase()), severity, tier, at }];
-      addEvent(s, line, `Blessure ${severity ?? ''} : ${partFr} · soins de niveau ${tier}`.replace('  ', ' '),
-        tier <= 1 || /grave|critique/.test(severity ?? '') ? 'crit' : 'warn', 'health');
+      addEvent(s, line, T(`${rawSev ? cap(rawSev.toLowerCase()) + ' ' : ''}Injury: ${partFr} · Tier ${tier} Treatment Required`, `Blessure${severity ? ' ' + severity : ''} : ${partFr} · soins de niveau ${tier}`),
+        tier <= 1 || /^(major|severe|critical)$/i.test(rawSev ?? '') ? 'crit' : 'warn', 'health');
       return true;
     }
     if ((m = text.match(/^You have (joined|left) (?:the )?channel '(.+?)(?: : (.+?))?'\.?$/i))) {
       const joined = m[1].toLowerCase() === 'joined', name = m[2].trim(), owner = m[3]?.trim() ?? null;
       if (joined) s.aboard = { name, owner, at };
       else if (s.aboard?.name === name) s.aboard = null;
-      const of = owner && owner !== s.handle ? ` (vaisseau de ${owner})` : '';
-      addEvent(s, line, `${joined ? 'À bord' : 'Débarqué'} : ${name}${of}`, 'info', 'ship');
+      const of = owner && owner !== s.handle ? T(` (${owner}'s ship)`, ` (vaisseau de ${owner})`) : '';
+      addEvent(s, line, `${joined ? T('On board: ', 'À bord : ') : T('Disembarked: ', 'Débarqué : ')}${name}${of}`, 'info', 'ship');
       return true;
     }
-    if (/^Joined hangar queue/i.test(text)) { addEvent(s, line, 'En file d’attente pour un hangar', 'info', 'ship'); return true; }
-    if ((m = text.match(/^Received Blueprint: (.+)/i))) { addEvent(s, line, `Plan reçu : ${m[1]}`, 'ok', 'data'); return true; }
-    if (/Emergency Services/i.test(text)) { addEvent(s, line, 'Secours en route', 'crit', 'health'); return true; }
-    if (/^Hangar Request Completed/i.test(text)) { addEvent(s, line, 'Demande de hangar acceptée', 'ok', 'ship'); return true; }
+    if (/^Joined hangar queue/i.test(text)) { addEvent(s, line, T('Joined hangar queue', 'En file d’attente pour un hangar'), 'info', 'ship'); return true; }
+    if ((m = text.match(/^Received Blueprint: (.+)/i))) { addEvent(s, line, T(`Received Blueprint: ${m[1]}`, `Plan reçu : ${m[1]}`), 'ok', 'data'); return true; }
+    if (/Emergency Services/i.test(text)) { addEvent(s, line, T('Emergency Services on the way', 'Secours en route'), 'crit', 'health'); return true; }
+    if (/^Hangar Request Completed/i.test(text)) { addEvent(s, line, T('Hangar Request Completed', 'Demande de hangar acceptée'), 'ok', 'ship'); return true; }
     if ((m = text.match(/Refinery Work Order has been Completed at (.+)/i))) {
-      addEvent(s, line, `Raffinage terminé à ${m[1]}`, 'ok', 'reactor');
+      addEvent(s, line, T(`Refinery Work Order completed at ${m[1]}`, `Raffinage terminé à ${m[1]}`), 'ok', 'reactor');
       return true;
     }
     addEvent(s, line, text, 'info', 'log'); // autre notification : telle quelle
@@ -419,7 +421,7 @@ export function parseLine(s, line) {
   }
   if (line.includes('<MissionShared>') && (m = line.match(/ownerId\[(\d+)\]/))) {
     const who = s.party.names[m[1]];
-    addEvent(s, line, who ? `${who} partage un contrat` : 'Un membre du groupe partage un contrat', 'info', 'data');
+    addEvent(s, line, who ? T(`${who} shared a contract`, `${who} partage un contrat`) : T('A party member shared a contract', 'Un membre du groupe partage un contrat'), 'info', 'data');
     return true;
   }
   // nom d'un joueur repéré avec son id (ex. « user [Kyriale][204698927297] ») : nomme les membres du groupe
@@ -432,14 +434,14 @@ export function parseLine(s, line) {
   if (line.includes('<Update Container Items Add New Item>') && s.handle && line.includes(`Player '${s.handle}'`)
     && (m = line.match(/adding (\d+) stack\(s\).*Class\[([^\]]+)\]/))) {
     const n = Number(m[1]);
-    addEvent(s, line, `Ramassé : ${n > 1 ? n + ' × ' : ''}${prettyItem(m[2])}`, 'info', 'data');
+    addEvent(s, line, `${T('Picked up: ', 'Ramassé : ')}${n > 1 ? n + ' × ' : ''}${prettyItem(m[2])}`, 'info', 'data');
     return true;
   }
   if (line.includes('carriage> [TRANSPORT] Player ') && s.handle && line.includes(`Player ${s.handle}[`)) {
     const inn = line.includes('<Player entered carriage>');
     if (!!s.transit === inn) return false;
     s.transit = inn ? { at: ts(line) } : null;
-    addEvent(s, line, inn ? 'À bord du tram / de l’ascenseur' : 'Descendu du tram / de l’ascenseur', 'info', 'ship');
+    addEvent(s, line, inn ? T('Boarded the tram / elevator', 'À bord du tram / de l’ascenseur') : T('Left the tram / elevator', 'Descendu du tram / de l’ascenseur'), 'info', 'ship');
     return true;
   }
 
@@ -481,9 +483,9 @@ export function parseLine(s, line) {
       s.killedShips = [...s.killedShips, vid].slice(-200);
       s.combat = { ...s.combat, shipKills: s.combat.shipKills + 1, lastKill: { at, victim: prettyShip(cls), ship: null, weapon: null, cause } };
     }
-    const by = mine ? ' · par toi' : killerId === owner || !killer || killer === 'none' ? '' : ` · par ${killer}`;
-    const what = level === '1' ? 'neutralisé' : 'détruit';
-    addEvent(s, line, `${own ? 'Ton vaisseau : ' : ''}${prettyShip(cls)} ${what} · ${cause}${by}`,
+    const by = mine ? T(' · by you', ' · par toi') : killerId === owner || !killer || killer === 'none' ? '' : T(` · by ${killer}`, ` · par ${killer}`);
+    const what = level === '1' ? T('disabled', 'neutralisé') : T('destroyed', 'détruit');
+    addEvent(s, line, `${own ? T('Your ship: ', 'Ton vaisseau : ') : ''}${prettyShip(cls)} ${what} · ${cause}${by}`,
       own ? 'crit' : mine ? 'ok' : 'info', own ? 'alert' : mine ? 'crosshair' : 'ship');
     return true;
   }
@@ -503,7 +505,7 @@ export function parseLine(s, line) {
       const ship = isShipClass(stripId(zone)) ? prettyShip(stripId(zone)) : null;
       const w = weapon && weapon !== 'unknown' && !isMe(weapon, null) ? prettyShip(stripId(weapon)) : null;
       s.combat = { ...s.combat, kills: s.combat.kills + 1, lastKill: { at, victim: who, ship, weapon: w, cause } };
-      addEvent(s, line, `Victime : ${who}${ship ? ` · ${ship}` : ''}${w ? ` · ${w}` : ''}`, 'ok', 'crosshair');
+      addEvent(s, line, T(`Kill: ${who}${ship ? ` · ${ship}` : ''}${w ? ` · ${w}` : ''}`, `Victime : ${who}${ship ? ` · ${ship}` : ''}${w ? ` · ${w}` : ''}`), 'ok', 'crosshair');
       return true;
     }
     return false;
@@ -512,11 +514,11 @@ export function parseLine(s, line) {
   // 4.10 : seule trace de la mort du joueur (état « Dead », ex. éjecté d'un vaisseau détruit)
   if (line.includes('<[ActorState] Dead>') && s.handle && line.includes(`Actor '${s.handle}'`)) {
     m = line.match(/from zone '([^']*)'/);
-    return playerDied(s, line, m && isShipClass(stripId(m[1])) ? `à bord du ${prettyShip(stripId(m[1]))}` : null, null);
+    return playerDied(s, line, m && isShipClass(stripId(m[1])) ? T(`aboard ${prettyShip(stripId(m[1]))}`, `à bord du ${prettyShip(stripId(m[1]))}`) : null, null);
   }
   if (line.includes('<MED BED HEAL>') && line.includes('surgery event Success') && (!s.handle || line.includes(`Actor: ${s.handle} `))) {
     s.injuries = [];
-    addEvent(s, line, 'Soigné au lit médical', 'ok', 'health');
+    addEvent(s, line, T('Treated in med bed', 'Soigné au lit médical'), 'ok', 'health');
     return true;
   }
 
@@ -528,7 +530,7 @@ export function parseLine(s, line) {
     const name = prettyActor(from) ?? from, at = ts(line), prev = s.combat.attacker;
     const fresh = !prev || prev.name !== name || Date.parse(at) - Date.parse(prev.at) > 60e3;
     s.combat = { ...s.combat, attacker: { name, target: isShipClass(stripId(to)) ? prettyShip(stripId(to)) : null, at, hits: fresh ? 1 : prev.hits + 1 } };
-    if (fresh) addEvent(s, line, `Sous le feu : ${name}`, 'warn', 'crosshair');
+    if (fresh) addEvent(s, line, T(`Under fire: ${name}`, `Sous le feu : ${name}`), 'warn', 'crosshair');
     return true;
   }
 
@@ -538,7 +540,7 @@ export function parseLine(s, line) {
       const cls = stripId(m[1]);
       if (s.ship?.piloting && s.ship.cls === cls) return false;
       s.ship = { cls, name: prettyShip(cls), piloting: true, at: ts(line) };
-      addEvent(s, line, `Aux commandes : ${s.ship.name}`, 'info', 'ship');
+      addEvent(s, line, T(`Piloting: ${s.ship.name}`, `Aux commandes : ${s.ship.name}`), 'info', 'ship');
       return true;
     }
     if ((m = line.match(/releasing control token for '([^']+)'/))) { // seule ligne présente en 4.10
@@ -553,7 +555,7 @@ export function parseLine(s, line) {
   // ---- arrivée du voyage quantique
   if (line.includes('<Quantum Drive Arrived')) {
     s.nav = { ...(s.nav ?? { destination: null, label: null, start: null, fuel: null, at: null }), arrivedAt: ts(line) };
-    addEvent(s, line, `Arrivée quantique${s.nav.label ? ' : ' + s.nav.label : ''}`, 'ok', 'radar');
+    addEvent(s, line, `${T('Quantum arrival', 'Arrivée quantique')}${s.nav.label ? T(': ', ' : ') + s.nav.label : ''}`, 'ok', 'radar');
     return true;
   }
 
@@ -562,8 +564,8 @@ export function parseLine(s, line) {
     const on = m[1] === 'started', key = m[2] === 'suffocating' ? 'suffocating' : 'depressurized';
     if (s.breathing[key] === on) return false;
     s.breathing = { ...s.breathing, [key]: on, at: ts(line) };
-    const what = key === 'suffocating' ? 'Suffocation' : 'Dépressurisation';
-    addEvent(s, line, on ? `${what} !` : `Fin de ${what.toLowerCase()}`, on ? 'crit' : 'ok', 'lungs');
+    const what = key === 'suffocating' ? T('Asphyxiation', 'Suffocation') : T('Depressurization', 'Dépressurisation');
+    addEvent(s, line, on ? T(`${what}!`, `${what} !`) : T(`${what} over`, `Fin de ${what.toLowerCase()}`), on ? 'crit' : 'ok', 'lungs');
     return true;
   }
 
@@ -577,17 +579,17 @@ export function parseLine(s, line) {
     if (!p || p.shopId !== m[1]) return false;
     s.pendingBuy = null;
     const what = `${p.qty > 1 ? p.qty + ' × ' : ''}${p.item}`;
-    if (m[2] !== 'Success') { addEvent(s, line, `Achat refusé : ${what}`, 'warn', 'coin'); return true; }
+    if (m[2] !== 'Success') { addEvent(s, line, T(`Purchase declined: ${what}`, `Achat refusé : ${what}`), 'warn', 'coin'); return true; }
     const { shopId, ...buy } = p;
     s.purchases = { total: s.purchases.total + p.price, count: s.purchases.count + 1, last: [{ ...buy, at: ts(line) }, ...s.purchases.last].slice(0, 6) };
-    addEvent(s, line, `Achat : ${what} — ${fmtAuec(p.price)} · ${p.shop}`, 'info', 'coin');
+    addEvent(s, line, T(`Purchase: ${what} — ${fmtAuec(p.price)} · ${p.shop}`, `Achat : ${what} — ${fmtAuec(p.price)} · ${p.shop}`), 'info', 'coin');
     return true;
   }
 
   // ---- assurance
-  if (line.includes('New Insurance Claim Request')) { addEvent(s, line, 'Réclamation d’assurance déposée', 'info', 'ship'); return true; }
+  if (line.includes('New Insurance Claim Request')) { addEvent(s, line, T('Insurance claim submitted', 'Réclamation d’assurance déposée'), 'info', 'ship'); return true; }
   if (line.includes('<CWallet::RmMulticastOnProcessClaimCallback> Claim Complete')) {
-    addEvent(s, line, 'Réclamation d’assurance traitée', 'ok', 'ship');
+    addEvent(s, line, T('Insurance claim complete', 'Réclamation d’assurance traitée'), 'ok', 'ship');
     return true;
   }
   return false;
@@ -643,7 +645,7 @@ export function startGameLogWatcher({ dirs, intervalMs = 5000, onChange = () => 
       if (restarted) {
         cur = { file: best.file, offset: 0, birth: st.birthtimeMs, rest: '' };
         state = freshState(best.file, best.branch);
-        log(`[gamelog] lecture de ${best.file}`);
+        log(`[gamelog] reading ${best.file}`);
       }
       const prevUpdated = state.logUpdatedAt;
       state.logUpdatedAt = new Date(st.mtimeMs).toISOString();

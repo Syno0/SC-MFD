@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
@@ -18,14 +18,14 @@
       <div class="clock" id="clock">--:--</div>
     </div>
     <div class="edit-tools">
-      <button class="btn" id="add-btn" type="button"><span>Ajouter</span></button>
-      <button class="btn" id="reset-btn" type="button"><span>Réinitialiser</span></button>
-      <button class="btn" id="restart-btn" type="button"><span>Système</span></button>
-      <button class="btn primary" id="done-btn" type="button"><span>Terminé</span></button>
+      <button class="btn" id="add-btn" type="button"><span data-fr="Ajouter">Add</span></button>
+      <button class="btn" id="reset-btn" type="button"><span data-fr="Réinitialiser">Reset</span></button>
+      <button class="btn" id="restart-btn" type="button"><span data-fr="Système">System</span></button>
+      <button class="btn primary" id="done-btn" type="button"><span data-fr="Terminé">Done</span></button>
     </div>
-    <button class="btn icon-btn" id="edit-btn" type="button" aria-label="Personnaliser"></button>
-    <button class="btn icon-btn" id="fs-btn" type="button" aria-label="Plein écran"></button>
-    <button class="btn icon-btn" id="screen-btn" type="button" aria-label="Changer d'écran" hidden></button>
+    <button class="btn icon-btn" id="edit-btn" type="button" aria-label="Customize" data-fr-aria-label="Personnaliser"></button>
+    <button class="btn icon-btn" id="fs-btn" type="button" aria-label="Full screen" data-fr-aria-label="Plein écran"></button>
+    <button class="btn icon-btn" id="screen-btn" type="button" aria-label="Change display" data-fr-aria-label="Changer d'écran" hidden></button>
   </header>
 
   <main id="pages"></main>
@@ -33,46 +33,50 @@
   <!-- Paramètres (bouton Système du mode Personnaliser) : page plein écran sous l'en-tête -->
   <section class="settings" id="restart-menu" hidden>
     <header class="set-head">
-      <h2>Paramètres</h2>
-      <button class="btn icon-btn" id="settings-close" type="button" aria-label="Fermer"></button>
+      <h2 data-fr="Paramètres">Settings</h2>
+      <button class="btn icon-btn" id="settings-close" type="button" aria-label="Close" data-fr-aria-label="Fermer"></button>
     </header>
     <div class="set-grid">
       <div class="set-col">
+      <div class="set-card" id="language">
+        <h3 data-fr="Langue">Language</h3>
+        <div class="lang-row"><button type="button" data-lang="en">English</button><button type="button" data-lang="fr">Français</button></div>
+      </div>
       <div class="set-card" id="autoswitch">
-        <h3>Onglets automatiques</h3>
-        <button type="button" class="menu-toggle" data-as-toggle>Changement auto d'onglet<small>bascule quand on s'assoit / se lève</small><i></i></button>
-        <div class="as-row"><span>À pied</span><div class="as-chips" data-as="foot"></div></div>
-        <div class="as-row"><span>Assis</span><div class="as-chips" data-as="seat"></div></div>
+        <h3 data-fr="Onglets automatiques">Automatic tabs</h3>
+        <button type="button" class="menu-toggle" data-as-toggle data-fr="Changement auto d'onglet">Switch tabs automatically<small data-fr="bascule quand on s'assoit / se lève">when you sit down / stand up</small><i></i></button>
+        <div class="as-row"><span data-fr="À pied">On Foot</span><div class="as-chips" data-as="foot"></div></div>
+        <div class="as-row"><span data-fr="Assis">Seated</span><div class="as-chips" data-as="seat"></div></div>
       </div>
       <div class="set-card" data-desk-only>
-        <h3>Application</h3>
-        <button type="button" data-restart="app">Redémarrer l'appli<small>recharge la fenêtre MFD</small></button>
-        <button type="button" data-restart="both">Redémarrer le pont et l'appli</button>
-        <button type="button" data-desk="screens">Changer d'écran<small>choisir l'écran qui affiche le MFD</small></button>
-        <button type="button" data-desk="quit" class="danger">Quitter l'appli</button>
+        <h3 data-fr="Application">App</h3>
+        <button type="button" data-restart="app" data-fr="Redémarrer l'appli">Restart the app<small data-fr="recharge la fenêtre MFD">reloads the MFD window</small></button>
+        <button type="button" data-restart="both" data-fr="Redémarrer le pont et l'appli">Restart the bridge and the app</button>
+        <button type="button" data-desk="screens" data-fr="Changer d'écran">Change display<small data-fr="choisir l'écran qui affiche le MFD">choose where the MFD is shown</small></button>
+        <button type="button" data-desk="quit" class="danger" data-fr="Quitter l'appli">Quit the app</button>
       </div>
       </div>
       <div class="set-col">
       <div class="set-card">
-        <h3>Effets visuels</h3>
-        <button type="button" class="menu-toggle" id="damage-toggle">Contour de dégâts<small>bords rouges quand le perso ou le vaisseau est touché</small><i></i></button>
-        <button type="button" class="menu-toggle" id="qt-toggle">Effet de saut quantique<small>traînées d'étoiles sur les bords pendant le quantum</small><i></i></button>
+        <h3 data-fr="Effets visuels">Visual effects</h3>
+        <button type="button" class="menu-toggle" id="damage-toggle" data-fr="Contour de dégâts">Damage outline<small data-fr="bords rouges quand le perso ou le vaisseau est touché">red edges when you or your ship are hit</small><i></i></button>
+        <button type="button" class="menu-toggle" id="qt-toggle" data-fr="Effet de saut quantique">Quantum Travel effect<small data-fr="traînées d'étoiles sur les bords pendant le quantum">star trails on the edges during Quantum Travel</small><i></i></button>
       </div>
       <div class="set-card" id="passphrase">
-        <h3>Connexion au jeu</h3>
-        <div class="pp-head">Phrase secrète du jeu<small id="pp-state">—</small></div>
+        <h3 data-fr="Connexion au jeu">Game connection</h3>
+        <div class="pp-head" data-fr="Phrase secrète du jeu">Game Telemetry Passphrase<small id="pp-state">—</small></div>
         <div class="pp-row">
-          <button type="button" data-pp="paste">Coller<small>menu du jeu › Game Telemetry Passphrase, touche pour copier</small></button>
-          <button type="button" data-pp="clear">Effacer</button>
+          <button type="button" data-pp="paste" data-fr="Coller">Paste<small data-fr="menu du jeu › Game Telemetry Passphrase, touche pour copier">game options › Game Telemetry Passphrase, press to copy</small></button>
+          <button type="button" data-pp="clear" data-fr="Effacer">Clear</button>
         </div>
-        <button type="button" data-restart="bridge">Redémarrer le pont<small>reconnexion au jeu, relecture de Game.log</small></button>
+        <button type="button" data-restart="bridge" data-fr="Redémarrer le pont">Restart the bridge<small data-fr="reconnexion au jeu, relecture de Game.log">reconnects to the game, reads Game.log again</small></button>
       </div>
       </div>
     </div>
   </section>
 
   <aside class="drawer" id="drawer">
-    <header><h2>Ajouter un élément</h2><button class="btn icon-btn" id="drawer-close" type="button" aria-label="Fermer"></button></header>
+    <header><h2 data-fr="Ajouter un élément">Add an element</h2><button class="btn icon-btn" id="drawer-close" type="button" aria-label="Close" data-fr-aria-label="Fermer"></button></header>
     <div class="drawer-body" id="drawer-body"></div>
   </aside>
 
@@ -80,8 +84,8 @@
   <div class="modal" id="screen-modal" hidden>
     <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="screen-title">
       <header class="set-head">
-        <h2 id="screen-title">Changer d'écran</h2>
-        <button class="btn icon-btn" id="screen-close" type="button" aria-label="Fermer"></button>
+        <h2 id="screen-title" data-fr="Changer d'écran">Change display</h2>
+        <button class="btn icon-btn" id="screen-close" type="button" aria-label="Close" data-fr-aria-label="Fermer"></button>
       </header>
       <div class="scr-map" id="scr-map"></div>
       <div class="scr-list" id="scr-list"></div>

@@ -8,6 +8,8 @@
 //     estimé (Game.log « fuel estimate ») → même trajet : médiane des durées ; sinon même vaisseau : durée ≈ T0 + k × carburant.
 // Réglage de l'effet visuel : `localStorage mfd.qtfx` ('0' = désactivé), menu Système. Le bandeau reste affiché.
 
+import { T, LOCALE, PCT } from '../i18n.js';
+
 const ENTER = 20000, LEAVE = 5000;   // m/s
 const C = 299792458;
 const T0 = 8;                        // s : accélération / décélération, indépendantes de la distance
@@ -30,16 +32,16 @@ const loadHist = () => { try { return JSON.parse(localStorage.getItem(HIST) ?? '
 function estimate({ ship, start, dest, fuel }) {
   const h = loadHist();
   const same = h.filter((r) => r.dest === dest && r.start === start && (!ship || r.ship === ship));
-  if (same.length) return { eta: median(same.map((r) => r.dur)), source: `${same.length} saut${same.length > 1 ? 's' : ''} identique${same.length > 1 ? 's' : ''}` };
+  if (same.length) return { eta: median(same.map((r) => r.dur)), source: T(`${same.length} identical jump${same.length > 1 ? 's' : ''}`, `${same.length} saut${same.length > 1 ? 's' : ''} identique${same.length > 1 ? 's' : ''}`) };
   if (fuel > 0) {
     const mine = h.filter((r) => r.ship === ship && r.fuel > 0 && r.dur > T0);
     if (mine.length) {
       const k = median(mine.map((r) => (r.dur - T0) / r.fuel));
-      return { eta: T0 + k * fuel, source: `d'après ${mine.length} saut${mine.length > 1 ? 's' : ''} de ce vaisseau` };
+      return { eta: T0 + k * fuel, source: T(`based on ${mine.length} jump${mine.length > 1 ? 's' : ''} with this ship`, `d'après ${mine.length} saut${mine.length > 1 ? 's' : ''} de ce vaisseau`) };
     }
   }
   const route = h.filter((r) => r.dest === dest && r.start === start);
-  if (route.length) return { eta: median(route.map((r) => r.dur)), source: 'même trajet, autre vaisseau' };
+  if (route.length) return { eta: median(route.map((r) => r.dur)), source: T('same route, other ship', 'même trajet, autre vaisseau') };
   return null;
 }
 
@@ -52,11 +54,11 @@ export const fmtDur = (s) => {
 export function placeName(label, frame, session = null) {
   if (!label || !/^\d+$/.test(String(label))) return label ?? null;
   const obj = frame?.actor?.state?.tracked_contract?.details?.current_objective?.text || session?.contract?.objective;
-  return obj ? `Objectif : ${obj}` : 'Marqueur sans nom';
+  return obj ? T(`Objective: ${obj}`, `Objectif : ${obj}`) : T('Unnamed marker', 'Marqueur sans nom');
 }
 
-export const fmtDist = (m) => (m >= 1e9 ? `${(m / 1e9).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} Gm`
-  : m >= 1e6 ? `${(m / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: 0 })} Mm` : `${Math.round(m / 1e3)} km`);
+export const fmtDist = (m) => (m >= 1e9 ? `${(m / 1e9).toLocaleString(LOCALE, { maximumFractionDigits: 2 })} Gm`
+  : m >= 1e6 ? `${(m / 1e6).toLocaleString(LOCALE, { maximumFractionDigits: 0 })} Mm` : `${Math.round(m / 1e3)} km`);
 
 export function createQuantumFx(sc) {
   // ---- éléments : bords (traînées d'étoiles sur canvas + halo) et bandeau
@@ -66,8 +68,8 @@ export function createQuantumFx(sc) {
   fx.innerHTML = '<canvas></canvas><div class="qt-glow"></div>';
   const banner = document.createElement('div');
   banner.className = 'qt-banner';
-  banner.innerHTML = `<div class="qt-title">Saut quantique<b data-dest></b></div>
-    <div class="qt-eta"><small data-etal>Arrivée dans</small><b data-eta>—</b></div>
+  banner.innerHTML = `<div class="qt-title">${T('Quantum Travel', 'Saut quantique')}<b data-dest></b></div>
+    <div class="qt-eta"><small data-etal>${T('Arrival in', 'Arrivée dans')}</small><b data-eta>—</b></div>
     <div class="qt-bar"><i></i></div><div class="qt-meta" data-meta></div>`;
   document.body.append(fx, banner);
   const $ = (s) => banner.querySelector(s);
@@ -182,7 +184,7 @@ export function createQuantumFx(sc) {
       if (!QT.active) { QT.aligning = null; begin(now); }
       QT.distance += (QT.speed || 0) * dt;
       const el = (now - QT.startAt) / 1000;
-      if (typeof q.eta_seconds === 'number') { QT.eta = el + q.eta_seconds; QT.etaSource = 'donnée du jeu'; }
+      if (typeof q.eta_seconds === 'number') { QT.eta = el + q.eta_seconds; QT.etaSource = T('game data', 'donnée du jeu'); }
       const rem = typeof q.remaining_distance_m === 'number' ? q.remaining_distance_m : null;
       // PTU 5.0 : flight.instruments.speed vaut 0 pendant le saut → vitesse tirée de la baisse de la distance restante (lissée)
       if (!(v > 0) && rem != null && remPrev && rem < remPrev.d && now > remPrev.t) {
@@ -225,35 +227,35 @@ export function createQuantumFx(sc) {
     banner.classList.toggle('on', QT.active || !!QT.aligning || (endAt && now - endAt < 6000));
     banner.classList.toggle('done', !QT.active && !QT.aligning && !!endAt);
     banner.classList.toggle('align', !!QT.aligning && !QT.active);
-    $('.qt-title').firstChild.textContent = QT.aligning && !QT.active ? 'Préparation du saut' : 'Saut quantique';
+    $('.qt-title').firstChild.textContent = QT.aligning && !QT.active ? T('Preparing Quantum Travel', 'Préparation du saut') : T('Quantum Travel', 'Saut quantique');
     $('[data-dest]').textContent = QT.label ? `→ ${QT.label}` : '';
     const el = (now - QT.startAt) / 1000;
     const bar = $('.qt-bar i');
     if (QT.aligning && !QT.active) {
       $('[data-etal]').textContent = 'Calibration';
-      $('[data-eta]').textContent = `${Math.round(QT.aligning.calib * 100)} %`;
+      $('[data-eta]').textContent = `${Math.round(QT.aligning.calib * 100)}${PCT}`;
       bar.style.width = `${(QT.aligning.calib * 100).toFixed(1)}%`;
-      $('[data-meta]').textContent = `Spool ${Math.round(QT.aligning.spool * 100)} %`;
+      $('[data-meta]').textContent = `Spool ${Math.round(QT.aligning.spool * 100)}${PCT}`;
       return;
     }
     if (!QT.active) {
-      $('[data-etal]').textContent = 'Arrivé';
+      $('[data-etal]').textContent = T('Arrived', 'Arrivé');
       $('[data-eta]').textContent = fmtDur((endAt - QT.startAt) / 1000);
       bar.style.width = '100%';
     } else if (QT.eta) {
       const left = QT.eta - el;
-      $('[data-etal]').textContent = left > 0 ? (QT.etaSource === 'donnée du jeu' ? 'Arrivée dans' : 'Arrivée dans ≈') : 'Arrivée imminente';
+      $('[data-etal]').textContent = left > 0 ? (QT.etaSource === T('game data', 'donnée du jeu') ? T('Arrival in', 'Arrivée dans') : T('Arrival in ≈', 'Arrivée dans ≈')) : T('Arriving now', 'Arrivée imminente');
       $('[data-eta]').textContent = fmtDur(Math.max(0, left));
       bar.style.width = `${Math.min(100, (el / QT.eta) * 100).toFixed(1)}%`;
     } else {
-      $('[data-etal]').textContent = 'En saut depuis';
+      $('[data-etal]').textContent = T('Traveling for', 'En saut depuis');
       $('[data-eta]').textContent = fmtDur(el);
       bar.style.width = '0%';
     }
     $('[data-meta]').textContent = [
-      QT.speed >= 0.01 * C ? `${(QT.speed / C).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} c` : null,
-      QT.remaining != null ? `${fmtDist(QT.remaining)} restants` : QT.distance > 1e6 ? `${fmtDist(QT.distance)} parcourus` : null,
-      QT.active ? (QT.eta ? QT.etaSource : 'durée apprise à la fin de ce saut') : null,
+      QT.speed >= 0.01 * C ? `${(QT.speed / C).toLocaleString(LOCALE, { maximumFractionDigits: 2 })} c` : null,
+      QT.remaining != null ? T(`${fmtDist(QT.remaining)} remaining`, `${fmtDist(QT.remaining)} restants`) : QT.distance > 1e6 ? T(`${fmtDist(QT.distance)} traveled`, `${fmtDist(QT.distance)} parcourus`) : null,
+      QT.active ? (QT.eta ? QT.etaSource : T('duration will be learned from this jump', 'durée apprise à la fin de ce saut')) : null,
     ].filter(Boolean).join(' · ');
   }
   setInterval(() => { if (QT.active) { render(Date.now()); emit(); } }, 500);

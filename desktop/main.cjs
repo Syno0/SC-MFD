@@ -14,6 +14,8 @@ const fs = require('node:fs');
 const PORT = Number(process.env.MFD_PORT || 8742);
 const PAGE = `http://localhost:${PORT}/mfd.html`;
 const MOCK = process.argv.includes('--mock');
+let lang = 'en'; // langue de la page (Paramètres), pour le menu de l'icône ; gardée d'un lancement à l'autre
+const T = (en, fr) => (lang === 'fr' ? fr : en);
 let win = null, tray = null, bridge = null;
 
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -33,8 +35,8 @@ function ping() {
 }
 
 async function ensureBridge() {
-  if (await ping()) { console.log(`[mfd] bridge déjà lancé sur le port ${PORT}`); return; }
-  console.log(`[mfd] démarrage du bridge${MOCK ? ' (faux jeu)' : ''}…`);
+  if (await ping()) { console.log(`[mfd] bridge already running on port ${PORT}`); return; }
+  console.log(`[mfd] starting bridge${MOCK ? ' (fake game)' : ''}…`);
   const args = [path.join(__dirname, '..', 'server', 'bridge.js'), ...(MOCK ? ['--mock'] : [])];
   if (app.isPackaged) {
     // Appli installée : Node.js n'est pas forcément présent, on utilise celui d'Electron. Données et journal dans AppData.
@@ -47,8 +49,8 @@ async function ensureBridge() {
     });
     fs.closeSync(out);
   } else bridge = spawn(process.env.NODE_BIN || 'node', args, { stdio: 'inherit', windowsHide: true });
-  bridge.on('error', (e) => console.log(`[mfd] bridge non démarré : ${e.message}`));
-  bridge.on('exit', (code) => { console.log(`[mfd] bridge arrêté (code ${code})`); bridge = null; });
+  bridge.on('error', (e) => console.log(`[mfd] bridge not started: ${e.message}`));
+  bridge.on('exit', (code) => { console.log(`[mfd] bridge stopped (code ${code})`); bridge = null; });
   for (let i = 0; i < 60 && !(await ping()); i++) await new Promise((r) => setTimeout(r, 250));
 }
 
@@ -75,7 +77,7 @@ function chooseDisplay(id) {
   const hit = displays().find((x) => x.d.id === id);
   if (!hit || !win) return false;
   chosen = refOf(hit.d);
-  try { fs.writeFileSync(choiceFile(), JSON.stringify(chosen)); } catch (e) { console.log(`[mfd] choix d'écran non enregistré : ${e.message}`); }
+  try { fs.writeFileSync(choiceFile(), JSON.stringify(chosen)); } catch (e) { console.log(`[mfd] display choice not saved: ${e.message}`); }
   placeWindow();
   return true;
 }
@@ -98,9 +100,9 @@ function onDisplaysChanged() {
 
 function pickDisplay() {
   const all = displays();
-  console.log('[mfd] écrans :');
+  console.log('[mfd] displays:');
   for (const { d, i, primary } of all) {
-    console.log(`   ${i}: ${d.size.width}×${d.size.height} @ ${d.bounds.x},${d.bounds.y}${primary ? ' (principal)' : ''}${d.touchSupport === 'available' ? ' (tactile)' : ''}`);
+    console.log(`   ${i}: ${d.size.width}×${d.size.height} @ ${d.bounds.x},${d.bounds.y}${primary ? ' (primary)' : ''}${d.touchSupport === 'available' ? ' (touch)' : ''}`);
   }
   // ordre : choix fait dans l'appli → MFD_DISPLAY → écran déjà occupé → choix automatique
   return findDisplay(all, chosen)
@@ -114,7 +116,7 @@ function pickDisplay() {
 function placeWindow() {
   const { d, i } = pickDisplay();
   current = refOf(d);
-  console.log(`[mfd] fenêtre sur l'écran ${i} (${d.size.width}×${d.size.height})`);
+  console.log(`[mfd] window on display ${i} (${d.size.width}×${d.size.height})`);
   win.setBounds(d.bounds);
   // passage entre écrans d'échelles différentes : Windows redimensionne la fenêtre à l'arrivée, on repose la taille
   if (!sameBounds(win.getBounds(), d.bounds)) win.setBounds(d.bounds);
@@ -151,23 +153,39 @@ function nextDisplay() {
   chooseDisplay(all[(at + 1) % all.length].d.id);
 }
 
+const langFile = () => path.join(app.getPath('userData'), 'mfd-lang');
+function setLang(l) {
+  l = l === 'fr' ? 'fr' : 'en';
+  if (l === lang) return;
+  lang = l;
+  try { fs.writeFileSync(langFile(), l); } catch { /* sans importance */ }
+  trayMenu();
+}
+
 function createTray() {
+  try { if (fs.readFileSync(langFile(), 'utf8') === 'fr') lang = 'fr'; } catch { /* anglais */ }
   tray = new Tray(trayIcon());
   tray.setToolTip('SC MFD');
+  trayMenu();
+}
+
+function trayMenu() {
+  if (!tray) return;
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Recharger la page', click: () => win?.reload() },
-    { label: 'Redémarrer le pont', click: () => http.request(`http://127.0.0.1:${PORT}/api/restart`, { method: 'POST' }).on('error', () => {}).end() },
-    { label: 'Redémarrer l\'appli', click: () => restartApp(false) },
-    { label: 'Écran suivant', click: nextDisplay },
-    { label: 'Outils de développement', click: () => win?.webContents.openDevTools({ mode: 'detach' }) },
+    { label: T('Reload page', 'Recharger la page'), click: () => win?.reload() },
+    { label: T('Restart bridge', 'Redémarrer le pont'), click: () => http.request(`http://127.0.0.1:${PORT}/api/restart`, { method: 'POST' }).on('error', () => {}).end() },
+    { label: T('Restart app', 'Redémarrer l\'appli'), click: () => restartApp(false) },
+    { label: T('Next display', 'Écran suivant'), click: nextDisplay },
+    { label: T('Developer tools', 'Outils de développement'), click: () => win?.webContents.openDevTools({ mode: 'detach' }) },
     { type: 'separator' },
-    { label: 'Quitter', click: () => app.quit() },
+    { label: T('Quit', 'Quitter'), click: () => app.quit() },
   ]));
 }
 
 ipcMain.on('mfd:quit', () => app.quit());
 ipcMain.on('mfd:reload', () => win?.reload());
 ipcMain.on('mfd:next-display', nextDisplay);
+ipcMain.on('mfd:lang', (_e, l) => setLang(l));
 ipcMain.handle('mfd:list-displays', () => displayList());
 ipcMain.handle('mfd:choose-display', (_e, id) => chooseDisplay(id));
 ipcMain.on('mfd:restart', (_e, { withBridge } = {}) => restartApp(withBridge));
@@ -179,7 +197,7 @@ async function restartApp(withBridge) {
   if (restartingApp) return;
   restartingApp = true;
   if (withBridge) {
-    console.log('[mfd] redémarrage du bridge…');
+    console.log('[mfd] restarting bridge…');
     await new Promise((resolve) => {
       const req = http.request(`http://127.0.0.1:${PORT}/api/restart`, { method: 'POST' }, (res) => { res.resume(); res.on('end', resolve); });
       req.on('error', resolve);
@@ -189,7 +207,7 @@ async function restartApp(withBridge) {
     await new Promise((r) => setTimeout(r, 600));
     for (let i = 0; i < 60 && !(await ping()); i++) await new Promise((r) => setTimeout(r, 250));
   }
-  console.log('[mfd] redémarrage de l\'appli…');
+  console.log('[mfd] restarting app…');
   // Pas d'app.relaunch() : sous Windows app.exit() peut rester bloqué en natif, et le relanceur d'Electron attend alors
   // la mort de ce processus indéfiniment. Un lanceur détaché (Electron en mode Node) attend la fin de cette appli, la
   // tue si elle traîne plus de 3 s, puis démarre la nouvelle.

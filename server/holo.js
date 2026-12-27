@@ -14,6 +14,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { DATA_DIR } from './paths.js';
+import { T, localize } from './i18n.js';
 
 const API = 'https://api.fleetyards.net/v1';
 export const HOLO_DIR = path.join(DATA_DIR, 'cache', 'holo');
@@ -43,7 +44,7 @@ export function createHoloStore({ log = () => {} } = {}) {
 
   async function getJson(url) {
     const r = await fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(60e3) });
-    if (!r.ok) throw new Error(`FleetYards : HTTP ${r.status}`);
+    if (!r.ok) throw new Error(T(`FleetYards: HTTP ${r.status}`, `FleetYards : HTTP ${r.status}`));
     return r.json();
   }
   async function saveIndex() {
@@ -60,15 +61,15 @@ export function createHoloStore({ log = () => {} } = {}) {
         total = j.meta?.pagination?.totalPages ?? 1;
         for (const m of j.items ?? []) { const c = compact(m); if (c) models[c.id] = c; }
       }
-      if (!Object.keys(models).length) throw new Error('FleetYards : catalogue vide');
+      if (!Object.keys(models).length) throw new Error(T('FleetYards: empty catalog', 'FleetYards : catalogue vide'));
       index = { at: Date.now(), models };
       await saveIndex();
-      log(`[holo] catalogue : ${Object.keys(models).length} véhicules`);
+      log(`[holo] catalog: ${Object.keys(models).length} vehicles`);
     })().finally(() => { indexJob = null; }));
   }
   async function ensureIndex() {
     if (!index) { try { index = JSON.parse(await fsp.readFile(INDEX, 'utf8')); } catch { /* premier lancement */ } }
-    if (!index) return Date.now() - indexTriedAt > RETRY || indexJob ? refreshIndex() : Promise.reject(new Error('catalogue indisponible, nouvel essai plus tard'));
+    if (!index) return Date.now() - indexTriedAt > RETRY || indexJob ? refreshIndex() : Promise.reject(new Error(T('catalog unavailable, will retry later', 'catalogue indisponible, nouvel essai plus tard')));
     if (Date.now() - index.at > INDEX_TTL && Date.now() - indexTriedAt > H) refreshIndex().catch((e) => log(`[holo] ${e.message}`)); // en arrière-plan
   }
 
@@ -88,14 +89,14 @@ export function createHoloStore({ log = () => {} } = {}) {
     if (!jobs.has(f.name)) {
       jobs.set(f.name, (async () => {
         const r = await fetch(f.url, { signal: AbortSignal.timeout(180e3) });
-        if (!r.ok) throw new Error(`modèle : HTTP ${r.status}`);
+        if (!r.ok) throw new Error(T(`model: HTTP ${r.status}`, `modèle : HTTP ${r.status}`));
         const buf = Buffer.from(await r.arrayBuffer());
-        if (buf.length > MAX_FILE || buf.toString('latin1', 0, 4) !== 'glTF') throw new Error('modèle : fichier inattendu');
+        if (buf.length > MAX_FILE || buf.toString('latin1', 0, 4) !== 'glTF') throw new Error(T('model: unexpected file', 'modèle : fichier inattendu'));
         await fsp.mkdir(HOLO_DIR, { recursive: true });
         const dest = path.join(HOLO_DIR, f.name);
         await fsp.writeFile(`${dest}.tmp`, buf);
         await fsp.rename(`${dest}.tmp`, dest);
-        log(`[holo] ${f.name} (${(buf.length / 1e6).toFixed(1)} Mo)`);
+        log(`[holo] ${f.name} (${(buf.length / 1e6).toFixed(1)} MB)`);
         // anciennes versions du même modèle
         const prefix = f.name.split('.').slice(0, 2).join('.') + '.';
         for (const old of await fsp.readdir(HOLO_DIR)) if (old.startsWith(prefix) && old.endsWith('.glb') && old !== f.name) await fsp.rm(path.join(HOLO_DIR, old), { force: true });
@@ -114,19 +115,19 @@ export function createHoloStore({ log = () => {} } = {}) {
       for (const f of [c.flight, c.landed]) if (f) await download(f);
       index.models[c.id] = c;
       await saveIndex();
-    } catch (e) { m.checkedAt = last + H; log(`[holo] vérification de ${m.id} : ${e.message}`); }
+    } catch (e) { m.checkedAt = last + H; log(`[holo] checking ${m.id}: ${e.message}`); }
   }
 
   async function get(cls) {
-    if (!/^[\w-]{3,80}$/.test(cls ?? '')) return { ok: false, error: 'classe invalide' };
+    if (!/^[\w-]{3,80}$/.test(cls ?? '')) return { ok: false, error: T('invalid class', 'classe invalide') };
     await ensureIndex();
     let hit = find(cls);
     if (!hit?.exact && Date.now() - Math.max(index.at, indexTriedAt) > MISS_TTL) { await refreshIndex().catch((e) => log(`[holo] ${e.message}`)); hit = find(cls); }
-    if (!hit?.m.flight) return { ok: false, error: 'aucun modèle pour ce véhicule' };
+    if (!hit?.m.flight) return { ok: false, error: T('no model for this vehicle', 'aucun modèle pour ce véhicule') };
     const { m, exact } = hit;
     if (has(m.flight) && Date.now() - m.checkedAt > MODEL_TTL) recheck(m);
     await download(m.flight);
-    if (m.landed) await download(m.landed).catch((e) => log(`[holo] pose au sol : ${e.message}`));
+    if (m.landed) await download(m.landed).catch((e) => log(`[holo] landed pose: ${e.message}`));
     const { id, name, manufacturer, ground, length, beam, height, mass } = m;
     return { ok: true, id, exact, name, manufacturer, ground, length, beam, height, mass, flight: `/holo/${m.flight.name}`, landed: has(m.landed) ? `/holo/${m.landed.name}` : null };
   }
@@ -134,11 +135,11 @@ export function createHoloStore({ log = () => {} } = {}) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const args = process.argv.slice(2), store = createHoloStore({ log: console.log });
+  const args = process.argv.slice(2), store = createHoloStore({ log: (t) => console.log(localize(t)) });
   await store.ensureIndex();
   if (args.length && store.age() > 60e3) await store.refreshIndex();
   const list = args.includes('--all') ? store.all().map((m) => m.id) : args;
-  for (const c of list) { const r = await store.get(c).catch((e) => ({ error: e.message })); console.log(r.ok ? `OK   ${r.name}` : `ÉCHEC ${c} : ${r.error}`); }
+  for (const c of list) { const r = await store.get(c).catch((e) => ({ error: e.message })); console.log(localize(r.ok ? `OK   ${r.name}` : `FAILED ${c}: ${r.error}`)); }
   const all = store.all();
-  console.log(`${all.filter((m) => store.has(m.flight)).length} modèle(s) en cache sur ${all.length} — ${HOLO_DIR}`);
+  console.log(`${all.filter((m) => store.has(m.flight)).length} of ${all.length} models cached — ${HOLO_DIR}`);
 }

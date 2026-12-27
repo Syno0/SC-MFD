@@ -8,7 +8,7 @@ import descriptor from 'protobufjs/ext/descriptor/index.js';
 
 const exe = process.argv[2];
 const out = process.argv[3] ?? '.';
-if (!exe) { console.error('usage : node server/extract-proto.js <StarCitizen.exe> [sortie]'); process.exit(1); }
+if (!exe) { console.error('usage: node server/extract-proto.js <StarCitizen.exe> [output]'); process.exit(1); }
 const buf = fs.readFileSync(exe);
 const FDP = descriptor.FileDescriptorProto;
 
@@ -36,7 +36,7 @@ for (let i = buf.indexOf(needle); i !== -1; i = buf.indexOf(needle, i + 1)) {
   if (best) { found.set(name, best); console.log(`${name} : ${FDP.encode(best).finish().length} octets, ${best.messageType.length} messages, ${best.enumType.length} enums`); }
   void end;
 }
-if (!found.size) { console.log('aucun descripteur trouvé'); process.exit(1); }
+if (!found.size) { console.log('no descriptor found'); process.exit(1); }
 
 // reconstruction en texte .proto (lisible, suffisant pour protobufjs)
 const LABEL = { 3: 'repeated ' };
@@ -65,5 +65,5 @@ for (const d of found.values()) {
 }
 const file = path.join(out, `sc_telemetry_v1.extracted.proto`);
 fs.writeFileSync(file, text);
-console.log('écrit :', file);
+console.log('written:', file);
 void protobuf;

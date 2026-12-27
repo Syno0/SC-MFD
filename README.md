@@ -10,7 +10,7 @@ Touchscreen MFD for Star Citizen: live ship and character telemetry, action butt
 
 ![Flight page](docs/images/flight.webp)
 
-> Unofficial fan project, not affiliated with Cloud Imperium Games. The interface is currently in French only.
+> Unofficial fan project, not affiliated with Cloud Imperium Games. The interface is in English by default, using the game's own terms, and also available in [French](#language).
 > The screenshots below come from the built-in demo mode.
 
 ## Contents
@@ -107,19 +107,19 @@ flowchart LR
 
 ## Features
 
-### Flight (*Pilotage*)
+### Flight
 
 Speed, heading, altitude, fuel, boost, G-force, landing gear and quantum navigation, around a 3D hologram of the ship you are flying. The hologram follows the landing gear and changes color with hull damage. Models are downloaded on first use, then kept in a local cache and updated automatically.
 
 In ground vehicles, for which the game sends very little telemetry, the page switches to a panel with the vehicle's hologram and its main controls.
 
-### Character (*Personnage*)
+### Character
 
 Health, heart rate, temperature, oxygen, hunger, thirst, radiation and surrounding atmosphere. Injured body parts light up on the skeleton according to their severity.
 
 ![Character page](docs/images/character.webp)
 
-### Systems (*Systèmes*)
+### Systems
 
 Flight assists, power, doors, hull, shields and warning lights. Widgets marked **Soon™** are limited by what the game currently exposes: for example, it does not send the power distribution.
 
@@ -142,6 +142,10 @@ Server and shard, current location and jurisdiction, tracked contract, purchases
 Tap the pencil to move, resize, hide or add widgets on any page. Any telemetry variable can be added as a tile, and layouts are saved automatically.
 
 ![Customize mode](docs/images/customize.webp)
+
+### Language
+
+English is the default. For French, tap the pencil, then **System**, and choose **Français** under **Language**. Each browser or app remembers its own choice.
 
 ### And also
 
@@ -194,7 +198,7 @@ Then open `http://<your-pc-ip>:8742/mfd.html` on the device.
 1. In the game options, turn on **Game Telemetry**. Also turn on **Game Telemetry Actions** to use the buttons, and **Debug Info** to show FPS and ping.
 2. Start the MFD and enter the game world. Data starts flowing once your character has spawned.
 
-The game protects telemetry with a passphrase, which the bridge normally reads from your game profile. If that fails, copy it from **Game Telemetry Passphrase** in the game options, then in the MFD tap the pencil, **Système** and **Coller** (paste).
+The game protects telemetry with a passphrase, which the bridge normally reads from your game profile. If that fails, copy it from **Game Telemetry Passphrase** in the game options, then in the MFD tap the pencil, **System** and **Paste**.
 
 ## Options
 
@@ -253,7 +257,9 @@ Add an HTML file to `public/` and use the client library:
 | `POST /api/actions/trigger` | Triggers an action: `{"action": "v_lights", "hold_ms": 500}` (`hold_ms` is optional) |
 | `WS /ws` | Live stream |
 
-The variables are described in [docs/variables.md](docs/variables.md) (in French).
+Texts written by the bridge (events, errors) are in English. Add `?lang=fr` to any of these addresses to get them in French.
+
+The variables are described in [docs/variables.md](docs/variables.md).
 
 ## Troubleshooting
 
@@ -261,7 +267,7 @@ If nothing here helps, [open an issue](https://github.com/Syno0/SC-MFD/issues/ne
 
 - **The MFD stays disconnected:** check that Game Telemetry is on and that you have spawned, then run `npm run diag` (from source).
 - **No session data, or the passphrase is not found:** the game may be in an unusual folder. Run `setx SC_GAME_DIR "D:\path\to\StarCitizen"`, then restart the MFD.
-- **"Le pont tourne déjà":** the bridge is already running. Just open the address shown.
+- **"The bridge is already running":** just open the address shown.
 - **The port is used by another program:** choose another one with `npm start -- --port 8743`.
 - **Everything stopped after a game patch:** the telemetry API can change between releases, so the MFD may need an update.
 

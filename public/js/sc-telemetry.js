@@ -11,6 +11,8 @@
 //   'weapons.weapons.0.ready_to_fire', 'vehicle.state.shields.faces.2'
 // Enum values arrive as full names ('VEHICLE_MASTER_MODE_SCM'); SCTelemetry.short() → 'SCM'.
 
+import { T, LANG } from './i18n.js';
+
 const ENUM_PREFIXES = [
   'VEHICLE_COMPONENT_DEPLOYMENT_STATE_', 'VEHICLE_TYPE_', 'VEHICLE_MASTER_MODE_', 'ACTOR_LOCOMOTION_STATE_',
   'ACTOR_CREW_ROLE_', 'DOOR_OPEN_STATE_', 'DOOR_LOCK_STATE_', 'ANNUNCIATOR_STATE_', 'COUNTERMEASURE_TYPE_',
@@ -39,7 +41,7 @@ export class SCTelemetry {
   /** @param {{url?: string, reconnectMs?: number}} [opts] */
   constructor(opts = {}) {
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    this.url = opts.url ?? `${proto}//${location.host}/ws`;
+    this.url = opts.url ?? `${proto}//${location.host}/ws?lang=${opts.lang ?? LANG}`;
     this.reconnectMs = opts.reconnectMs ?? 1500;
     this.frame = null;          // latest full frame
     this.frameAt = 0;           // bridge timestamp of that frame (ms)
@@ -95,9 +97,9 @@ export class SCTelemetry {
    *  L'état est dans status.auth = {state: none|sent|ok|rejected, source, saved} ; la phrase n'est jamais renvoyée par le pont. */
   setPassphrase(passphrase) {
     return new Promise((resolve) => {
-      if (this.ws?.readyState !== WebSocket.OPEN) return resolve({ ok: false, error: 'pont injoignable' });
+      if (this.ws?.readyState !== WebSocket.OPEN) return resolve({ ok: false, error: T('bridge unreachable', 'pont injoignable') });
       const id = this._nextId++;
-      const timer = setTimeout(() => { this._pending.delete(id); resolve({ ok: false, error: 'pas de réponse du pont' }); }, 5000);
+      const timer = setTimeout(() => { this._pending.delete(id); resolve({ ok: false, error: T('no response from the bridge', 'pas de réponse du pont') }); }, 5000);
       this._pending.set(id, (r) => { clearTimeout(timer); resolve(r); });
       this.ws.send(JSON.stringify({ type: 'set_passphrase', id, passphrase }));
     });
@@ -141,7 +143,7 @@ export class SCTelemetry {
     ws.onopen = () => this._setStatus({ bridge: true });
     ws.onclose = () => {
       this._setStatus({ bridge: false, link: 'offline' });
-      for (const resolve of this._pending.values()) resolve({ status: 'BRIDGE_OFFLINE', message: 'connection lost', error: 'connexion au pont perdue', ok: false });
+      for (const resolve of this._pending.values()) resolve({ status: 'BRIDGE_OFFLINE', message: 'connection lost', error: T('connection to the bridge lost', 'connexion au pont perdue'), ok: false });
       this._pending.clear();
       setTimeout(() => this._connect(), this.reconnectMs);
     };

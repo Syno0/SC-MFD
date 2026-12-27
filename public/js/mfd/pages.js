@@ -1,6 +1,8 @@
 // Onglets du MFD. Pour ajouter un onglet : ajouter une entrée ici (widgets intégrés autorisés + disposition par défaut).
 // Grille : 20 colonnes × 12 lignes. scope = préfixes des variables proposées dans l'onglet (détection des nouvelles variables).
 
+import { T } from '../i18n.js';
+
 const v = (path, x, y, w, h) => ({ type: 'var', path, x, y, w, h });
 const S = 'vehicle.state';
 const IDENT = [`${S}.name`, `${S}.class_name`, `${S}.manufacturer`, `${S}.type`];
@@ -8,7 +10,7 @@ const VEHICLE_COMMON = ['vname', 'crew', 'journal', 'mastermode', 'hull', 'shiel
 
 export const PAGES = [
   {
-    id: 'actor', label: 'Personnage', icon: 'person', cols: 20, rows: 12,
+    id: 'actor', label: T('Character', 'Personnage'), icon: 'person', cols: 20, rows: 12,
     scope: ['actor'],
     widgets: ['conditions', 'journal', 'health', 'heart', 'bodytemp', 'body', 'hydration', 'nutrition', 'intox',
       'oxygen', 'locomotion', 'gravity', 'atmosphere', 'pressure', 'exttemp', 'radiation', 'crew', 'uec', 'session', 'zone', 'contract', 'nav', 'injuries', 'gear', 'party', 'crimestat', 'purchases', 'combatlog'],
@@ -35,7 +37,7 @@ export const PAGES = [
     ],
   },
   {
-    id: 'flight', needsVehicle: true, label: 'Pilotage', icon: 'ship', cols: 20, rows: 12, rev: 2,
+    id: 'flight', needsVehicle: true, label: T('Flight', 'Pilotage'), icon: 'ship', cols: 20, rows: 12, rev: 2,
     scope: [...IDENT, `${S}.flight.state`, `${S}.flight.instruments`, `${S}.master_mode`, `${S}.lights_enabled`],
     widgets: [...VEHICLE_COMMON, 'holo', 'landing', 'heading', 'speed', 'altitude', 'fuel', 'boost', 'gmeter'],
     layout: [
@@ -56,7 +58,7 @@ export const PAGES = [
   {
     // Systèmes + assistances de vol (l'ancien onglet Assistances : IFCS ici, HUD/options et retour de force au fourre-tout).
     // rev : la disposition sauvegardée d'une révision antérieure est remplacée une fois par celle-ci (dashboard.js).
-    id: 'systems', needsVehicle: true, label: 'Systèmes', icon: 'reactor', cols: 20, rows: 12, rev: 4,
+    id: 'systems', needsVehicle: true, label: T('Systems', 'Systèmes'), icon: 'reactor', cols: 20, rows: 12, rev: 4,
     scope: [`${S}.health`, `${S}.power`, `${S}.annunciators`, `${S}.shields`, `${S}.doors`, `${S}.flight.settings`],
     widgets: [...VEHICLE_COMMON, 'power', 'doors', 'ifcs', 'flightopts', 'ffb'],
     layout: [
@@ -101,10 +103,10 @@ export const PAGES = [
   {
     // Fourre-tout : app.js y place, au démarrage, les widgets (et les tuiles `extra`) absents des dispositions des autres
     // onglets (sauvegardées ou par défaut). Le tiroir et le badge y listent les variables affichées nulle part.
-    id: 'misc', label: 'Fourre-tout', icon: 'grid', iconOnly: true, cols: 20, rows: 12, catchAll: true, rev: 2,
+    id: 'misc', label: T('Misc', 'Fourre-tout'), icon: 'grid', iconOnly: true, cols: 20, rows: 12, catchAll: true, rev: 2,
     scope: ['actor', 'vehicle', 'weapons', 'game', 'force_feedback', 'turret'],
     widgets: [], layout: [],
     extra: [v(`${S}.lights_enabled`, 0, 0, 3, 4), v(`${S}.flight.instruments.atmospheric_density`, 0, 0, 3, 4)],
-    empty: 'Tous les widgets sont déjà affichés dans les autres onglets.',
+    empty: T('Every widget is already shown on another tab.', 'Tous les widgets sont déjà affichés dans les autres onglets.'),
   },
 ];

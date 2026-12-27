@@ -1,5 +1,7 @@
 // Vue 3D holographique d'un véhicule (three.js, chargé à la demande). Le pont fournit le maillage : /api/holo?cls=<classe du jeu>.
 // Rendu volontairement léger (le jeu tourne sur la même machine) : 24 images/s, un seul passage, arrêt complet quand la vue n'est pas visible.
+import { T as tr, LANG } from '../i18n.js';
+
 const FPS = 24, SPIN = 0.22; // rad/s
 let libs = null;
 const loadLibs = () => (libs ??= Promise.all([import('three'), import('three/addons/loaders/GLTFLoader.js'), import('three/addons/loaders/DRACOLoader.js')])
@@ -26,7 +28,7 @@ void main() { vec3 n = normalize(vN); float f = abs(dot(n, normalize(vV))); floa
 const infos = new Map();
 function holoInfo(cls) {
   if (!infos.has(cls)) {
-    infos.set(cls, fetch(`/api/holo?cls=${encodeURIComponent(cls)}`).then((r) => r.json()).catch(() => ({ ok: false, error: 'pont injoignable' }))
+    infos.set(cls, fetch(`/api/holo?cls=${encodeURIComponent(cls)}&lang=${LANG}`).then((r) => r.json()).catch(() => ({ ok: false, error: tr('bridge unreachable', 'pont injoignable') }))
       .then((r) => { if (!r.ok) setTimeout(() => infos.delete(cls), 60e3); return r; }));
   }
   return infos.get(cls);

@@ -31,6 +31,7 @@ import { startMockGame, startMockSession } from './mock-game.js';
 import { startGameLogWatcher } from './gamelog.js';
 import { createPassphraseSource } from './passphrase.js';
 import { createHoloStore, HOLO_DIR } from './holo.js';
+import { T, langOf, localize } from './i18n.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(here, '..', 'public');
@@ -68,7 +69,7 @@ function GAME_DIRS() {
   return foundDirs;
 }
 
-const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
+const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a.map((x) => (typeof x === 'string' ? localize(x) : x))); // console en anglais
 
 // ---- gRPC client --------------------------------------------------------------------------------
 let client;
@@ -152,7 +153,7 @@ function openStream() {
     finished = true;
     // Rafale de phrases fausses : le jeu refuse tout (même la bonne) pendant ~1 s. Ce n'est pas un refus de la phrase.
     if (err.code === grpc.status.RESOURCE_EXHAUSTED) {
-      setLink('disconnected', 'trop de phrases secrètes refusées d\'affilée : le jeu bloque les appels une seconde');
+      setLink('disconnected', T('too many passphrases rejected in a row: the game blocks calls for one second', 'trop de phrases secrètes refusées d\'affilée : le jeu bloque les appels une seconde'));
       return scheduleReconnect(1500);
     }
     if (isAuthError(err)) {
@@ -160,8 +161,8 @@ function openStream() {
       const more = passphrase?.reject(p);
       state.auth = tried ? 'rejected' : 'none';
       setLink('disconnected', tried
-        ? `phrase secrète refusée par le jeu (${tried.source})${more ? ' — essai de la suivante' : ' : recopie-la depuis le menu du jeu et colle-la dans le MFD'}`
-        : 'le jeu exige une phrase secrète : copie-la depuis le menu du jeu (Game Telemetry Passphrase) et colle-la dans le MFD');
+        ? T(`passphrase rejected by the game (${tried.source})${more ? T(' — trying the next one', ' — essai de la suivante') : T(': copy it again from the game options and paste it into the MFD', ' : recopie-la depuis le menu du jeu et colle-la dans le MFD')}`, `phrase secrète refusée par le jeu (${tried.source})${more ? T(' — trying the next one', ' — essai de la suivante') : T(': copy it again from the game options and paste it into the MFD', ' : recopie-la depuis le menu du jeu et colle-la dans le MFD')}`)
+        : T('the game requires a passphrase: copy it from the game options (Game Telemetry Passphrase) and paste it into the MFD', 'le jeu exige une phrase secrète : copie-la depuis le menu du jeu (Game Telemetry Passphrase) et colle-la dans le MFD'));
       return scheduleReconnect(more ? 400 : 5000);
     }
     // UNAVAILABLE : soit rien n'écoute (grpc-js : ECONNREFUSED / « No connection established »), soit, d'après la doc
@@ -169,7 +170,7 @@ function openStream() {
     const noListener = /ECONNREFUSED|No connection established|connect|DNS|refused/i.test(err.details || err.message || '');
     const msg = err.code !== grpc.status.UNAVAILABLE ? `${grpc.status[err.code] ?? err.code}: ${err.details || err.message}`
       : noListener ? `nothing listens on ${cfg.game}: game not running, or Game Telemetry is off in the game options`
-      : 'le jeu n\'a pas encore de phrase secrète : ouvre Options > Comms, FOIP… > Game Telemetry Passphrase (ou Regenerate)';
+      : T('the game has no passphrase yet: open Options > Comms, FOIP… > Game Telemetry Passphrase (or Regenerate)', 'le jeu n\'a pas encore de phrase secrète : ouvre Options > Comms, FOIP… > Game Telemetry Passphrase (ou Regenerate)');
     setLink('disconnected', msg);
     scheduleReconnect();
   });
@@ -211,7 +212,7 @@ async function refreshActions() {
   } catch (err) {
     state.actionsError = err.code === grpc.status.UNIMPLEMENTED
       ? 'ListTriggerableActions not implemented by this game build (4.10 is read-only)'
-      : isAuthError(err) ? 'phrase secrète manquante ou refusée par le jeu'
+      : isAuthError(err) ? T('passphrase missing or rejected by the game', 'phrase secrète manquante ou refusée par le jeu')
       : `${grpc.status[err.code] ?? err.code}: ${err.details || err.message}`;
     log(`[grpc] list actions failed — ${state.actionsError}`);
   }
@@ -256,7 +257,7 @@ function statusPayload() {
 
 // Phrase collée dans une page. Elle n'est jamais renvoyée aux pages (seulement l'état et la source).
 function setPassphrase(p) {
-  if (!passphrase) return { ok: false, error: 'pont pas encore prêt' };
+  if (!passphrase) return { ok: false, error: T('bridge not ready yet', 'pont pas encore prêt') };
   const error = passphrase.save(p);
   if (error) return { ok: false, error };
   state.auth = 'none';
@@ -276,7 +277,7 @@ const sessionPayload = () => ({
 function startGameLog() {
   if (cfg.mock && !flag('real-gamelog')) {
     gamelog = startMockSession({ onChange: () => broadcast({ type: 'session', data: sessionPayload() }) });
-    return log('[gamelog] session simulée (--mock)');
+    return log('[gamelog] simulated session (--mock)');
   }
   const dirs = GAME_DIRS();
   gamelog = startGameLogWatcher({
@@ -287,10 +288,10 @@ function startGameLog() {
 
 // ---- redémarrage : relance une copie détachée du pont (mêmes options) puis quitte -------------------
 let restarting = false;
-function restartBridge(reason = 'demande de la page') {
+function restartBridge(reason = 'requested by the page') {
   if (restarting) return;
   restarting = true;
-  log(`[bridge] redémarrage (${reason})`);
+  log(`[bridge] restarting (${reason})`);
   const args = [...process.argv.slice(1).filter((a) => a !== '--wait-port'), '--wait-port'];
   const child = spawn(process.execPath, args, { cwd: process.cwd(), detached: true, stdio: 'ignore', windowsHide: true });
   child.unref();
@@ -310,7 +311,7 @@ const holo = createHoloStore({ log });
 
 function sendJson(res, code, body) {
   res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify(body));
+  res.end(localize(JSON.stringify(body), res.lang));
 }
 
 function readBody(req) {
@@ -358,7 +359,8 @@ function trusted(req) {
 }
 
 const server = http.createServer(async (req, res) => {
-  if (!trusted(req)) return sendJson(res, 403, { error: 'origine refusée' });
+  res.lang = langOf(req.url); // ?lang=fr, sinon anglais
+  if (!trusted(req)) return sendJson(res, 403, { error: 'origin refused' });
   const url = new URL(req.url, 'http://x');
   try {
     if (url.pathname === '/api/status') return sendJson(res, 200, statusPayload());
@@ -403,26 +405,28 @@ wss.on('error', () => {}); // les erreurs d'écoute sont gérées par listen()
 
 function broadcast(msg) {
   if (!wss) return;
-  const text = JSON.stringify(msg);
-  for (const ws of wss.clients) if (ws.readyState === 1 && ws.bufferedAmount < 1e6) ws.send(text);
+  const text = JSON.stringify(msg), by = {}; // une version par langue connectée
+  for (const ws of wss.clients) if (ws.readyState === 1 && ws.bufferedAmount < 1e6) ws.send(by[ws.lang] ??= localize(text, ws.lang));
 }
 
 wss.on('connection', (ws, req) => {
+  ws.lang = langOf(req.url);
+  const send = (msg) => ws.send(localize(JSON.stringify(msg), ws.lang));
   log(`[ws] page connected from ${req.socket.remoteAddress} (${wss.clients.size} open)`);
-  ws.send(JSON.stringify({ type: 'hello', ...statusPayload() }));
-  if (state.actions || state.actionsError) ws.send(JSON.stringify({ type: 'actions', actions: state.actions, error: state.actionsError }));
-  if (state.lastFrame) ws.send(JSON.stringify({ type: 'frame', t: state.lastFrameAt, data: state.lastFrame }));
-  ws.send(JSON.stringify({ type: 'session', data: sessionPayload() }));
+  send({ type: 'hello', ...statusPayload() });
+  if (state.actions || state.actionsError) send({ type: 'actions', actions: state.actions, error: state.actionsError });
+  if (state.lastFrame) send({ type: 'frame', t: state.lastFrameAt, data: state.lastFrame });
+  send({ type: 'session', data: sessionPayload() });
   ws.on('message', async (raw) => {
     let msg;
     try { msg = JSON.parse(raw); } catch { return; }
     if (msg.type === 'trigger') {
       const result = await triggerAction(msg.action, msg.hold_ms);
-      ws.send(JSON.stringify({ type: 'trigger_result', id: msg.id ?? null, action: msg.action, ...result }));
+      send({ type: 'trigger_result', id: msg.id ?? null, action: msg.action, ...result });
     } else if (msg.type === 'list_actions') {
       await refreshActions();
     } else if (msg.type === 'set_passphrase') {
-      ws.send(JSON.stringify({ type: 'passphrase_result', id: msg.id ?? null, ...setPassphrase(msg.passphrase) }));
+      send({ type: 'passphrase_result', id: msg.id ?? null, ...setPassphrase(msg.passphrase) });
     } else if (msg.type === 'restart') {
       restartBridge();
     }
@@ -444,8 +448,8 @@ async function main() {
     const other = await runningBridge();
     if (other) {
       const shown = cfg.host === '0.0.0.0' ? 'localhost' : cfg.host.replace('127.0.0.1', 'localhost');
-      console.log(`\nLe pont tourne déjà${other.mock ? ' (mode mock, faux jeu)' : ''}. Ouvre cette adresse :\n\n    http://${shown}:${cfg.port}/mfd.html\n`);
-      if (argv.length) console.log('Les options de cette commande sont ignorées : arrête d\'abord le pont en cours pour les appliquer.\n');
+      console.log(`\nThe bridge is already running${other.mock ? ' (mock mode, fake game)' : ''}. Open this address:\n\n    http://${shown}:${cfg.port}/mfd.html\n`);
+      if (argv.length) console.log('The options of this command are ignored: stop the running bridge first to apply them.\n');
       process.exit(0); // des minuteurs globaux garderaient sinon le programme en vie
     }
   }
@@ -492,7 +496,7 @@ function listen(attempt = 0) {
   const onError = (err) => {
     if (err.code === 'EADDRINUSE' && cfg.waitPort && attempt < 50) return setTimeout(() => listen(attempt + 1), 200);
     console.error(err.code === 'EADDRINUSE'
-      ? `\nLe port ${cfg.port} est déjà pris par un autre programme. Choisis-en un autre, par exemple : npm start -- --port ${cfg.port + 1}\n` : `[http] ${err.message}`);
+      ? `\nPort ${cfg.port} is already used by another program. Choose another one, for example: npm start -- --port ${cfg.port + 1}\n` : `[http] ${err.message}`);
     process.exit(1);
   };
   server.once('error', onError);

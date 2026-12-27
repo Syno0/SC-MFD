@@ -12,6 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR } from './paths.js';
+import { T } from './i18n.js';
 
 export const MAX_LENGTH = 128;
 const CONFIG_FILE = path.join(DATA_DIR, 'config.local.json');
@@ -19,9 +20,9 @@ const BRANCHES = ['PTU', 'LIVE', 'EPTU', 'TECH-PREVIEW', 'HOTFIX'];
 
 /** null si valide, sinon le motif du refus (en français). */
 export function checkPassphrase(p) {
-  if (typeof p !== 'string' || !p) return 'phrase vide';
-  if (p.length > MAX_LENGTH) return `${MAX_LENGTH} caractères au maximum`;
-  if (!/^[\x20-\x7e]+$/.test(p)) return 'caractères ASCII imprimables uniquement (pas d\'accent ni de tabulation)';
+  if (typeof p !== 'string' || !p) return T('empty passphrase', 'phrase vide');
+  if (p.length > MAX_LENGTH) return T(`${MAX_LENGTH} characters maximum`, `${MAX_LENGTH} caractères au maximum`);
+  if (!/^[\x20-\x7e]+$/.test(p)) return T('printable ASCII characters only (no accents or tabs)', 'caractères ASCII imprimables uniquement (pas d\'accent ni de tabulation)');
   return null;
 }
 
@@ -65,15 +66,15 @@ export function createPassphraseSource({ explicit = null, dirs, branchDir, log =
       value = value?.trim();
       if (value && !checkPassphrase(value) && !out.some((c) => c.value === value)) out.push({ value, source });
     };
-    add(explicit, 'option');
+    add(explicit, T('option', 'option'));
     const branchDirs = [branchDir(), ...dirs().flatMap((d) => BRANCHES.map((b) => path.join(d, b)))].filter(Boolean);
     for (const d of [...new Set(branchDirs)]) {
       const cfg = readText(path.join(d, 'USER.cfg'));
       if (cfg) add(fromUserCfg(cfg), `USER.cfg (${path.basename(d)})`);
       const attrs = readText(path.join(d, 'USER', 'Client', '0', 'Profiles', 'default', 'attributes.xml'));
-      if (attrs) add(fromAttributes(attrs), `profil du jeu (${path.basename(d)})`);
+      if (attrs) add(fromAttributes(attrs), T(`game profile (${path.basename(d)})`, `profil du jeu (${path.basename(d)})`));
     }
-    add(saved, 'saisie MFD');
+    add(saved, T('entered in the MFD', 'saisie MFD'));
     return out;
   }
 
@@ -95,13 +96,13 @@ export function createPassphraseSource({ explicit = null, dirs, branchDir, log =
       if (!c) return false;
       rejected.add(c.value);
       if (accepted?.value === c.value) accepted = null;
-      log(`[auth] phrase refusée (${c.source})`);
+      log(`[auth] passphrase rejected (${c.source})`);
       return candidates().some((x) => !rejected.has(x.value));
     },
     /** Le jeu a accepté la phrase `c` (celle de l'appel, pas forcément la courante si elle a changé entre-temps). */
     accept(c = current) {
       if (!c || rejected.has(c.value) && c !== current) return;
-      if (accepted?.value !== c.value) { accepted = c; log(`[auth] phrase acceptée (${c.source})`); }
+      if (accepted?.value !== c.value) { accepted = c; log(`[auth] passphrase accepted (${c.source})`); }
       current = c;
     },
     /** Phrase collée dans le MFD ; '' ou null pour l'effacer. Renvoie null ou un message d'erreur. */
@@ -115,8 +116,8 @@ export function createPassphraseSource({ explicit = null, dirs, branchDir, log =
       tryFirst = saved;
       try {
         fs.writeFileSync(CONFIG_FILE, JSON.stringify({ ...JSON.parse(readText(CONFIG_FILE) ?? '{}'), passphrase: saved }, null, 2));
-      } catch (e) { return `écriture impossible : ${e.message}`; }
-      log(`[auth] phrase ${saved ? 'enregistrée' : 'effacée'} (saisie MFD)`);
+      } catch (e) { return T(`cannot write file: ${e.message}`, `écriture impossible : ${e.message}`); }
+      log(`[auth] passphrase ${saved ? 'saved' : 'cleared'} (entered in the MFD)`);
       return null;
     },
     get hasSaved() { return !!saved; },

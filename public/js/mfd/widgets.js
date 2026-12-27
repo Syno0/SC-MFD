@@ -1,5 +1,6 @@
 // Widgets du tableau de bord. Chaque type : { title, icon, paths[], size:[w,h], min:[w,h], create(el, opts) → {update(frame)} }
 // `paths` = variables couvertes (sert à repérer les variables qui ne sont affichées nulle part).
+import { T, LOCALE, PCT } from '../i18n.js';
 import { icon } from './icons.js';
 import {
   getPath, clamp, num, ratio, healthOf, setText, setLevel, setVar, setClass, describeValue, describePath, enumFr, fmtNumber, esc,
@@ -12,13 +13,13 @@ import { QT, fmtDur, fmtDist, placeName } from './quantum.js';
 export { prettyVehicle };
 
 /** 'ANVL_Hornet_F7C_Mk2_Seat_Pilot_902048880155' → 'Pilote' (préfixe du vaisseau et identifiant retirés) */
-const SEAT_WORDS = { pilot: 'Pilote', copilot: 'Copilote', co: 'Co', gunner: 'Artilleur', turret: 'Tourelle', engineer: 'Ingénieur',
-  passenger: 'Passager', driver: 'Conducteur', remote: 'À distance', left: 'gauche', right: 'droite', front: 'avant', rear: 'arrière',
-  top: 'haut', bottom: 'bas', upper: 'haut', lower: 'bas', bed: 'Couchette', station: 'Station', operator: 'Opérateur' };
+const SEAT_WORDS = { pilot: T('Pilot', 'Pilote'), copilot: T('Copilot', 'Copilote'), co: 'Co', gunner: T('Gunner', 'Artilleur'), turret: T('Turret', 'Tourelle'), engineer: T('Engineer', 'Ingénieur'),
+  passenger: T('Passenger', 'Passager'), driver: T('Driver', 'Conducteur'), remote: T('Remote', 'À distance'), left: T('Left', 'gauche'), right: T('Right', 'droite'), front: T('Front', 'avant'), rear: T('Rear', 'arrière'),
+  top: T('Upper', 'haut'), bottom: T('Lower', 'bas'), upper: T('Upper', 'haut'), lower: T('Lower', 'bas'), bed: T('Bed', 'Couchette'), station: 'Station', operator: T('Operator', 'Opérateur') };
 export function prettySeat(raw = '') {
   let s = raw.replace(/_\d{6,}$/, '');
   const m = /(?:^|_)Seat(?:Dashboard)?(?:_(.*))?$/i.exec(s);
-  if (m) s = m[1] || 'Siège';
+  if (m) s = m[1] || T('Seat', 'Siège');
   return s.split('_').filter(Boolean).map((w) => SEAT_WORDS[w.toLowerCase()] ?? w).join(' ');
 }
 
@@ -60,26 +61,26 @@ export function computeConditions(f) {
   const hpv = healthOf(v.health), hp = hpv?.p ?? null, o2 = ratio(v.oxygen), food = ratio(v.hunger), water = ratio(v.thirst);
   const bt = num(v.body_temperature?.current), hr = num(v.heart_rate), rad = num(e.ambient_radiation_rate);
   const ext = num(e.external_temperature), g = num(v.gravity), tox = num(v.intoxication_level), pr = num(v.pressure);
-  const pc = (p) => `${Math.round(p * 100)} %`;
+  const pc = (p) => `${Math.round(p * 100)}${PCT}`;
   const cs = num(a.state?.crime_stat);
-  if (cs) add('crime', cs >= 3 ? 'Recherché (CrimeStat)' : 'CrimeStat', cs >= 3 ? 'crit' : 'warn', 'alert', `niveau ${cs}`);
-  if (hpv && hpv.cap < 0.995) add('hpcap', 'Santé max limitée (blessure)', hpv.cap < 0.75 ? 'crit' : 'warn', 'health', `max ${pc(hpv.cap)}`);
-  if (hp != null && hp < 0.75) add('hp', hp < 0.4 ? 'Blessure grave' : 'Blessé', hp < 0.4 ? 'crit' : 'warn', 'health', pc(hp));
-  if (water != null && water < 0.3) add('water', water < 0.1 ? 'Déshydratation sévère' : 'Soif', water < 0.1 ? 'crit' : 'warn', 'drop', pc(water));
-  if (food != null && food < 0.3) add('food', food < 0.1 ? 'Famine' : 'Faim', food < 0.1 ? 'crit' : 'warn', 'food', pc(food));
-  if (o2 != null && o2 < 0.3) add('o2', o2 < 0.1 ? 'Asphyxie imminente' : 'Oxygène bas', o2 < 0.1 ? 'crit' : 'warn', 'o2', pc(o2));
-  if (bt != null && bt > 0 && bt < 35) add('cold', 'Hypothermie', bt < 33 ? 'crit' : 'warn', 'thermo', `${fmtNumber(bt)} °C`);
-  if (bt != null && bt > 38.5) add('hot', 'Hyperthermie', bt > 40 ? 'crit' : 'warn', 'thermo', `${fmtNumber(bt)} °C`);
-  if (hr != null && hr > 120) add('tachy', 'Tachycardie', hr > 150 ? 'crit' : 'warn', 'heart', `${Math.round(hr)} bpm`);
-  if (hr != null && hr > 0 && hr < 40) add('brady', 'Bradycardie', 'warn', 'heart', `${Math.round(hr)} bpm`);
-  if (tox != null && tox > 0) add('tox', tox > 50 ? 'Overdose' : 'Intoxication', tox > 50 ? 'crit' : 'warn', 'pill', `${tox} %`);
-  if (rad != null && rad > 0.1) add('rad', 'Exposition aux radiations', rad > 1 ? 'crit' : 'warn', 'radiation', `${fmtNumber(rad)} R/s`);
-  if (e.breathable_atmosphere === false) add('air', 'Atmosphère irrespirable', 'info', 'lungs', '');
-  if (pr != null && pr < 0.01) add('vac', 'Vide', 'info', 'pressure', '');
-  if (ext != null && ext > -270 && ext < -30) add('xcold', 'Froid extrême', 'info', 'thermo', `${fmtNumber(ext)} °C`);
-  if (ext != null && ext > 45) add('xhot', 'Chaleur extrême', 'info', 'thermo', `${fmtNumber(ext)} °C`);
-  if (g != null && g > 2.5) add('hg', 'Gravité élevée', 'warn', 'gravity', `${g.toFixed(2)} G`);
-  if (g != null && g < 0.05) add('zg', 'Apesanteur', 'info', 'gravity', '');
+  if (cs) add('crime', cs >= 3 ? T('Wanted (CrimeStat)', 'Recherché (CrimeStat)') : 'CrimeStat', cs >= 3 ? 'crit' : 'warn', 'alert', T(`level ${cs}`, `niveau ${cs}`));
+  if (hpv && hpv.cap < 0.995) add('hpcap', T('Max health limited (injury)', 'Santé max limitée (blessure)'), hpv.cap < 0.75 ? 'crit' : 'warn', 'health', `max ${pc(hpv.cap)}`);
+  if (hp != null && hp < 0.75) add('hp', hp < 0.4 ? T('Severe damage', 'Blessure grave') : T('Injured', 'Blessé'), hp < 0.4 ? 'crit' : 'warn', 'health', pc(hp));
+  if (water != null && water < 0.3) add('water', water < 0.1 ? T('Severe dehydration', 'Déshydratation sévère') : T('Thirsty', 'Soif'), water < 0.1 ? 'crit' : 'warn', 'drop', pc(water));
+  if (food != null && food < 0.3) add('food', food < 0.1 ? T('Starvation', 'Famine') : T('Hungry', 'Faim'), food < 0.1 ? 'crit' : 'warn', 'food', pc(food));
+  if (o2 != null && o2 < 0.3) add('o2', o2 < 0.1 ? T('Asphyxiation imminent', 'Asphyxie imminente') : T('Low oxygen', 'Oxygène bas'), o2 < 0.1 ? 'crit' : 'warn', 'o2', pc(o2));
+  if (bt != null && bt > 0 && bt < 35) add('cold', T('Hypothermia', 'Hypothermie'), bt < 33 ? 'crit' : 'warn', 'thermo', `${fmtNumber(bt)} °C`);
+  if (bt != null && bt > 38.5) add('hot', T('Hyperthermia', 'Hyperthermie'), bt > 40 ? 'crit' : 'warn', 'thermo', `${fmtNumber(bt)} °C`);
+  if (hr != null && hr > 120) add('tachy', T('Tachycardia', 'Tachycardie'), hr > 150 ? 'crit' : 'warn', 'heart', `${Math.round(hr)} bpm`);
+  if (hr != null && hr > 0 && hr < 40) add('brady', T('Bradycardia', 'Bradycardie'), 'warn', 'heart', `${Math.round(hr)} bpm`);
+  if (tox != null && tox > 0) add('tox', tox > 50 ? 'Overdose' : T('Blood Drug Level', 'Intoxication'), tox > 50 ? 'crit' : 'warn', 'pill', `${tox}${PCT}`);
+  if (rad != null && rad > 0.1) add('rad', T('Radiation exposure', 'Exposition aux radiations'), rad > 1 ? 'crit' : 'warn', 'radiation', `${fmtNumber(rad)} R/s`);
+  if (e.breathable_atmosphere === false) add('air', T('Unbreathable atmosphere', 'Atmosphère irrespirable'), 'info', 'lungs', '');
+  if (pr != null && pr < 0.01) add('vac', T('Vacuum', 'Vide'), 'info', 'pressure', '');
+  if (ext != null && ext > -270 && ext < -30) add('xcold', T('Extreme cold', 'Froid extrême'), 'info', 'thermo', `${fmtNumber(ext)} °C`);
+  if (ext != null && ext > 45) add('xhot', T('Extreme heat', 'Chaleur extrême'), 'info', 'thermo', `${fmtNumber(ext)} °C`);
+  if (g != null && g > 2.5) add('hg', T('High gravity', 'Gravité élevée'), 'warn', 'gravity', `${g.toFixed(2)} G`);
+  if (g != null && g < 0.05) add('zg', T('Zero-G', 'Apesanteur'), 'info', 'gravity', '');
   const order = { crit: 0, warn: 1, info: 2 };
   return out.sort((x, y) => order[x.level] - order[y.level]);
 }
@@ -102,14 +103,14 @@ export const Journal = {
   _changed() { this.version++; for (const fn of this._subs) fn(); },
   feed(f) {
     const EV = {
-      ACTOR_SPAWN: ['Apparition du personnage', 'info', 'person'], ACTOR_RESPAWN: ['Réapparition', 'info', 'person'],
-      ACTOR_DEAD: ['Personnage mort', 'crit', 'alert'], ACTOR_DOWNED: ['À terre — besoin de soins', 'crit', 'alert'],
-      ACTOR_ENTER_SEAT: ['Installé à un poste', 'info', 'seat'], ACTOR_LEAVE_SEAT: ['Poste quitté', 'info', 'seat'],
+      ACTOR_SPAWN: [T('Character spawned', 'Apparition du personnage'), 'info', 'person'], ACTOR_RESPAWN: [T('Respawned', 'Réapparition'), 'info', 'person'],
+      ACTOR_DEAD: [T('Character died', 'Personnage mort'), 'crit', 'alert'], ACTOR_DOWNED: [T('Incapacitated — medical help needed', 'À terre — besoin de soins'), 'crit', 'alert'],
+      ACTOR_ENTER_SEAT: [T('Entered a seat', 'Installé à un poste'), 'info', 'seat'], ACTOR_LEAVE_SEAT: [T('Left the seat', 'Poste quitté'), 'info', 'seat'],
     };
     for (const e of f?.events?.events ?? []) {
       const k = SCTelemetry.short(e.type);
       const d = EV[`ACTOR_${k}`] ?? EV[k];
-      let text = d?.[0] ?? `Événement : ${k}`;
+      let text = d?.[0] ?? T(`Event: ${k}`, `Événement : ${k}`);
       if (k.endsWith('ENTER_SEAT') && f?.vehicle?.state?.name) text += ` — ${prettyVehicle(f.vehicle.state)}`;
       this.push(text, d?.[1] ?? 'info', d?.[2] ?? 'log');
     }
@@ -121,8 +122,8 @@ export const Journal = {
     };
     const p = this._prev;
     if (p) {
-      if (cur.loco !== p.loco && cur.loco === 'ACTOR_LOCOMOTION_STATE_EVA') this.push('Sortie en EVA', 'info', 'eva');
-      if (cur.air !== p.air) this.push(cur.air ? 'Atmosphère respirable' : 'Atmosphère irrespirable', cur.air ? 'ok' : 'warn', 'lungs');
+      if (cur.loco !== p.loco && cur.loco === 'ACTOR_LOCOMOTION_STATE_EVA') this.push(T('EVA started', 'Sortie en EVA'), 'info', 'eva');
+      if (cur.air !== p.air) this.push(cur.air ? T('Breathable atmosphere', 'Atmosphère respirable') : T('Unbreathable atmosphere', 'Atmosphère irrespirable'), cur.air ? 'ok' : 'warn', 'lungs');
       for (const [id, c] of cur.conds) {
         const was = p.conds.get(id);
         if (!was || (was.level !== 'crit' && c.level === 'crit')) this.push(`${c.name}${c.value ? ' (' + c.value + ')' : ''}`, c.level, c.icon);
@@ -147,7 +148,7 @@ const INJ_ZONES = {
 };
 const INJ_FR = { 'tête': 'head', torse: 'torso', 'bras gauche': 'left_arm', 'bras droit': 'right_arm', 'jambe gauche': 'left_leg', 'jambe droite': 'right_leg' };
 /** Soin requis selon le niveau (Tier) de la blessure. */
-const TREAT = { 3: 'MédiPen ou lit médical · ', 2: 'Lit médical niveau 2 ou 1 · ', 1: 'Lit médical niveau 1 (hôpital) · ' };
+const TREAT = { 3: T('MedPen or med bed · ', 'MédiPen ou lit médical · '), 2: T('Tier 2 or 1 med bed · ', 'Lit médical niveau 2 ou 1 · '), 1: T('Tier 1 med bed (hospital) · ', 'Lit médical niveau 1 (hôpital) · ') };
 const injKey = (i) => i.key ?? INJ_FR[i.part] ?? null;
 /** Niveau de soins : 1 = le plus grave (hôpital), 3 = léger (médi-stylo). */
 const injLevel = (i) => (i.tier <= 1 ? 'crit' : i.tier === 2 ? 'high' : 'warn');
@@ -170,7 +171,7 @@ function bodySvg() {
 }
 
 // ---------------------------------------------------------------- widgets alimentés par Game.log (sc.session)
-const hhmmOf = (iso) => (iso ? new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '—');
+const hhmmOf = (iso) => (iso ? new Date(iso).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }) : '—');
 function since(iso) {
   const s = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
   return h ? `${h} h ${String(m).padStart(2, '0')} min` : `${m} min`;
@@ -199,49 +200,49 @@ function fromSession({ title, icon: ic, paths = [], size, min, html, setup, tick
 export const WIDGETS = {
   ...VEHICLE_WIDGETS,
   health: simpleTile({
-    title: 'Santé', ic: 'health', kind: 'ring', tone: 'health', paths: ['actor.vitals.health'],
+    title: T('Health', 'Santé'), ic: 'health', kind: 'ring', tone: 'health', paths: ['actor.vitals.health'],
     read: (f) => {
       const h = healthOf(getPath(f, 'actor.vitals.health'));
       if (!h) return null;
       const capped = h.cap < 0.995;
-      return { p: h.p, cap: h.cap, text: Math.round(h.p * 100), unit: '%', sub: capped ? `Max ${Math.round(h.cap * 100)} %` : '',
+      return { p: h.p, cap: h.cap, text: Math.round(h.p * 100), unit: '%', sub: capped ? `Max ${Math.round(h.cap * 100)}${PCT}` : '',
         level: capped && lvl(h.p, 0.75, 0.4) === 'ok' ? 'warn' : lvl(h.p, 0.75, 0.4) };
     },
   }),
-  oxygen: simpleTile({ title: 'Oxygène', ic: 'o2', kind: 'ring', paths: ['actor.vitals.oxygen'], read: pctRead('actor.vitals.oxygen', 0.3, 0.15) }),
-  hydration: simpleTile({ title: 'Hydratation', ic: 'drop', kind: 'ring', paths: ['actor.vitals.thirst'], read: pctRead('actor.vitals.thirst', 0.3, 0.1) }),
+  oxygen: simpleTile({ title: T('Oxygen', 'Oxygène'), ic: 'o2', kind: 'ring', paths: ['actor.vitals.oxygen'], read: pctRead('actor.vitals.oxygen', 0.3, 0.15) }),
+  hydration: simpleTile({ title: T('Hydration', 'Hydratation'), ic: 'drop', kind: 'ring', paths: ['actor.vitals.thirst'], read: pctRead('actor.vitals.thirst', 0.3, 0.1) }),
   nutrition: simpleTile({ title: 'Nutrition', ic: 'food', kind: 'ring', paths: ['actor.vitals.hunger'], read: pctRead('actor.vitals.hunger', 0.3, 0.1) }),
   intox: simpleTile({
-    title: 'Intoxication', ic: 'pill', kind: 'ring', tone: 'tox', paths: ['actor.vitals.intoxication_level'],
+    title: T('Blood Drug Level', 'Intoxication'), ic: 'pill', kind: 'ring', tone: 'tox', paths: ['actor.vitals.intoxication_level'],
     read: (f) => {
       const v = num(getPath(f, 'actor.vitals.intoxication_level'));
       if (v == null) return null;
-      return { p: v / 100, text: v, unit: '%', level: v > 50 ? 'crit' : v > 0 ? 'warn' : 'ok', sub: v > 0 ? 'Taux sanguin' : '' };
+      return { p: v / 100, text: v, unit: '%', level: v > 50 ? 'crit' : v > 0 ? 'warn' : 'ok', sub: v > 0 ? T('In bloodstream', 'Taux sanguin') : '' };
     },
   }),
   gravity: simpleTile({
-    title: 'Gravité', ic: 'gravity', kind: 'icon', paths: ['actor.vitals.gravity'],
+    title: T('Gravity', 'Gravité'), ic: 'gravity', kind: 'icon', paths: ['actor.vitals.gravity'],
     read: (f) => {
       const g = num(getPath(f, 'actor.vitals.gravity'));
       if (g == null) return null;
-      return { text: g.toFixed(2), unit: 'G', level: g > 3 ? 'crit' : g > 2 ? 'warn' : 'info', sub: g < 0.05 ? 'Apesanteur' : '' };
+      return { text: g.toFixed(2), unit: 'G', level: g > 3 ? 'crit' : g > 2 ? 'warn' : 'info', sub: g < 0.05 ? T('Zero-G', 'Apesanteur') : '' };
     },
   }),
   pressure: simpleTile({
-    title: 'Pression', ic: 'pressure', kind: 'spectrum', tone: 'bipolar', paths: ['actor.vitals.pressure'],
+    title: T('Pressure', 'Pression'), ic: 'pressure', kind: 'spectrum', tone: 'bipolar', paths: ['actor.vitals.pressure'],
     read: (f) => {
       const p = num(getPath(f, 'actor.vitals.pressure'));
       if (p == null) return null;
       const off = Math.abs(p - 1);
-      return { p: p / 2, text: Math.round(p * 1013.25), unit: 'hPa', level: p < 0.2 ? 'crit' : off > 0.5 ? 'warn' : 'ok', sub: p < 0.01 ? 'Vide' : '' };
+      return { p: p / 2, text: Math.round(p * 1013.25), unit: 'hPa', level: p < 0.2 ? 'crit' : off > 0.5 ? 'warn' : 'ok', sub: p < 0.01 ? T('Vacuum', 'Vide') : '' };
     },
   }),
   exttemp: simpleTile({
-    title: 'Temp. ext.', ic: 'thermo', kind: 'spectrum', tone: 'temp', paths: ['actor.environment.external_temperature'],
+    title: T('Ext Temp', 'Temp. ext.'), ic: 'thermo', kind: 'spectrum', tone: 'temp', paths: ['actor.environment.external_temperature'],
     read: (f) => {
       const t = num(getPath(f, 'actor.environment.external_temperature'));
       if (t == null) return null;
-      if (t <= -270) return { p: 0, text: '—', unit: '', level: 'info', sub: 'Vide spatial' };
+      if (t <= -270) return { p: 0, text: '—', unit: '', level: 'info', sub: T('Vacuum', 'Vide spatial') };
       return { p: (t + 100) / 200, text: Math.round(t), unit: '°C', level: t < -60 || t > 70 ? 'crit' : t < -30 || t > 45 ? 'warn' : 'ok' };
     },
   }),
@@ -254,19 +255,19 @@ export const WIDGETS = {
     },
   }),
   atmosphere: simpleTile({
-    title: 'Atmosphère', ic: 'lungs', kind: 'icon', tone: 'status', paths: ['actor.environment.breathable_atmosphere'],
+    title: T('Atmosphere', 'Atmosphère'), ic: 'lungs', kind: 'icon', tone: 'status', paths: ['actor.environment.breathable_atmosphere'],
     read: (f) => {
       const b = getPath(f, 'actor.environment.breathable_atmosphere');
       if (b == null) return null;
-      return b ? { text: 'Respirable', unit: '', level: 'ok' } : { text: 'Irrespirable', unit: '', level: 'crit', sub: 'Casque requis' };
+      return b ? { text: T('Breathable', 'Respirable'), unit: '', level: 'ok' } : { text: T('Unbreathable', 'Irrespirable'), unit: '', level: 'crit', sub: T('Helmet required', 'Casque requis') };
     },
   }),
 
   heart: {
-    title: 'Pouls', icon: 'heart', paths: ['actor.vitals.heart_rate'], size: [2, 4], min: [2, 3],
+    title: T('Heart Rate', 'Pouls'), icon: 'heart', paths: ['actor.vitals.heart_rate'], size: [2, 4], min: [2, 3],
     create(el) {
       el.innerHTML = tile({
-        label: 'Pouls',
+        label: T('Heart Rate', 'Pouls'),
         body: `<svg class="ecg" viewBox="0 0 100 40" preserveAspectRatio="none">
           <path class="ecg-base" d="M0 22H32L36 14L40 28L45 3L50 37L55 22H62L66 17L71 22H100"/>
           <path class="ecg-trace" pathLength="100" d="M0 22H32L36 14L40 28L45 3L50 37L55 22H62L66 17L71 22H100"/></svg>`,
@@ -286,11 +287,11 @@ export const WIDGETS = {
   },
 
   bodytemp: {
-    title: 'Temp. corps', icon: 'thermo', paths: ['actor.vitals.body_temperature'], size: [2, 4], min: [2, 3],
+    title: T('Body Temp', 'Temp. corps'), icon: 'thermo', paths: ['actor.vitals.body_temperature'], size: [2, 4], min: [2, 3],
     create(el) {
       const lo = 30, hi = 42, pos = (t) => clamp((t - lo) / (hi - lo), 0, 1) * 100;
       el.innerHTML = tile({
-        label: 'Temp. corps',
+        label: T('Body Temp', 'Temp. corps'),
         body: `<div class="thermo-wrap"><div class="thermo-person">${icon('person')}</div>
           <div class="thermo"><div class="thermo-tube"><div class="thermo-band" style="bottom:${pos(35.5)}%;height:${pos(37.5) - pos(35.5)}%"></div>
           <div class="thermo-fill"></div></div><div class="thermo-bulb"></div></div></div>`,
@@ -300,7 +301,7 @@ export const WIDGETS = {
         update(f) {
           const t = num(getPath(f, 'actor.vitals.body_temperature.current'));
           setText(b.v, t == null ? '—' : fmtNumber(Math.round(t * 10) / 10)); setText(b.u, '°C');
-          setText(b.s, t == null ? '' : t < 35 ? 'Hypothermie' : t > 38.5 ? 'Hyperthermie' : '');
+          setText(b.s, t == null ? '' : t < 35 ? T('Hypothermia', 'Hypothermie') : t > 38.5 ? T('Hyperthermia', 'Hyperthermie') : '');
           if (t != null) fill.style.height = `${pos(t)}%`;
           setLevel(el, t == null ? 'off' : t < 33 || t > 40 ? 'crit' : t < 35 ? 'cold' : t > 38.5 ? 'warn' : 'ok');
         },
@@ -309,9 +310,9 @@ export const WIDGETS = {
   },
 
   locomotion: {
-    title: 'Déplacement', icon: 'walk', paths: ['actor.state.locomotion'], size: [2, 4], min: [2, 3],
+    title: T('Movement', 'Déplacement'), icon: 'walk', paths: ['actor.state.locomotion'], size: [2, 4], min: [2, 3],
     create(el) {
-      el.innerHTML = tile({ label: 'Déplacement', body: `<div class="big-icon" data-i>${icon('walk')}</div>` });
+      el.innerHTML = tile({ label: T('Movement', 'Déplacement'), body: `<div class="big-icon" data-i>${icon('walk')}</div>` });
       const b = bind(el), ic = el.querySelector('[data-i]');
       let last;
       return {
@@ -326,19 +327,19 @@ export const WIDGETS = {
   },
 
   crew: {
-    title: 'Poste', icon: 'role', paths: ['actor.state.crew_role', 'actor.state.seat_name', 'actor.state.operator_mode'], size: [4, 2], min: [2, 2],
+    title: T('Crew Role', 'Poste'), icon: 'role', paths: ['actor.state.crew_role', 'actor.state.seat_name', 'actor.state.operator_mode'], size: [4, 2], min: [2, 2],
     create(el) {
       el.innerHTML = `<div class="tile tile-row"><div class="row-icon">${icon('role')}</div>
-        <div class="row-text"><div class="tile-label">Poste</div><div class="tile-value"><b data-v>—</b></div><div class="tile-sub" data-s></div></div></div>`;
+        <div class="row-text"><div class="tile-label">${T('Crew Role', 'Poste')}</div><div class="tile-value"><b data-v>—</b></div><div class="tile-sub" data-s></div></div></div>`;
       const b = bind(el);
       return {
         update(f) {
           const role = SCTelemetry.short(getPath(f, 'actor.state.crew_role'));
           const seat = getPath(f, 'actor.state.seat_name');
           const veh = prettyVehicle(f?.vehicle?.state);
-          setText(b.v, role && role !== 'UNSPECIFIED' ? enumFr(role) : seat ? 'À bord' : 'Aucun');
+          setText(b.v, role && role !== 'UNSPECIFIED' ? enumFr(role) : seat ? T('On board', 'À bord') : T('None', 'Aucun'));
           const om = SCTelemetry.short(getPath(f, 'actor.state.operator_mode'));
-          const mode = om && !['UNSPECIFIED', 'INACTIVE'].includes(om) ? `Mode ${enumFr(om).toLowerCase()}` : null;
+          const mode = om && !['UNSPECIFIED', 'INACTIVE'].includes(om) ? T(`${enumFr(om)} mode`, `Mode ${enumFr(om).toLowerCase()}`) : null;
           setText(b.s, [seat ? prettySeat(seat) : null, veh, mode].filter(Boolean).join(' · '));
           b.s.title = seat ?? '';
           setLevel(el, seat ? 'info' : 'off');
@@ -348,16 +349,16 @@ export const WIDGETS = {
   },
 
   uec: {
-    title: 'Solde aUEC', icon: 'coin', paths: ['actor.state.uec_balance'], size: [3, 2], min: [2, 2],
+    title: T('aUEC Balance', 'Solde aUEC'), icon: 'coin', paths: ['actor.state.uec_balance'], size: [3, 2], min: [2, 2],
     create(el) {
       el.innerHTML = `<div class="tile tile-row">
         <div class="row-icon">${icon('coin')}</div>
-        <div class="row-text"><div class="tile-label">Solde</div><div class="tile-value"><b data-v>—</b><small>aUEC</small></div></div></div>`;
+        <div class="row-text"><div class="tile-label">${T('Balance', 'Solde')}</div><div class="tile-value"><b data-v>—</b><small>aUEC</small></div></div></div>`;
       const v = el.querySelector('[data-v]');
       return {
         update(f) {
           const n = getPath(f, 'actor.state.uec_balance');
-          setText(v, n == null ? '—' : Number(n).toLocaleString('fr-FR'));
+          setText(v, n == null ? '—' : Number(n).toLocaleString(LOCALE));
           setLevel(el, n == null ? 'off' : 'info');
         },
       };
@@ -365,11 +366,11 @@ export const WIDGETS = {
   },
 
   body: {
-    title: 'Silhouette biométrique', icon: 'person', paths: [], size: [4, 12], min: [3, 6],
+    title: T('Biometric Silhouette', 'Silhouette biométrique'), icon: 'person', paths: [], size: [4, 12], min: [3, 6],
     create(el) {
-      el.innerHTML = `<div class="tile body-tile"><div class="tile-label">Biométrie</div>
+      el.innerHTML = `<div class="tile body-tile"><div class="tile-label">${T('Biometrics', 'Biométrie')}</div>
         <div class="body-stage">${bodySvg()}<div class="body-scan"></div><div class="body-inj-list" data-inj hidden></div></div>
-        <div class="body-foot"><div><small>Santé</small><b data-hp>—</b></div><div><small>Pouls</small><b data-hr>—</b></div><div><small>Temp.</small><b data-bt>—</b></div></div></div>`;
+        <div class="body-foot"><div><small>${T('Health', 'Santé')}</small><b data-hp>—</b></div><div><small>${T('Heart', 'Pouls')}</small><b data-hr>—</b></div><div><small>${T('Temp', 'Temp.')}</small><b data-bt>—</b></div></div></div>`;
       const stage = el.querySelector('.body-stage');
       const level = el.querySelector('.body-level');
       const hpEl = el.querySelector('[data-hp]'), hrEl = el.querySelector('[data-hr]'), btEl = el.querySelector('[data-bt]');
@@ -400,7 +401,7 @@ export const WIDGETS = {
           const hv = healthOf(getPath(f, 'actor.vitals.health')), hp = hv?.p ?? null;
           const hr = num(getPath(f, 'actor.vitals.heart_rate'));
           const bt = num(getPath(f, 'actor.vitals.body_temperature.current'));
-          setText(hpEl, hp == null ? '—' : `${Math.round(hp * 100)} %${hv.cap < 0.995 ? ` / ${Math.round(hv.cap * 100)}` : ''}`);
+          setText(hpEl, hp == null ? '—' : `${Math.round(hp * 100)}${PCT}${hv.cap < 0.995 ? ` / ${Math.round(hv.cap * 100)}` : ''}`);
           setText(hrEl, hr == null ? '—' : `${Math.round(hr)} bpm`);
           setText(btEl, bt == null ? '—' : `${fmtNumber(Math.round(bt * 10) / 10)} °C`);
           setVar(level, 'clip-path', `inset(${((1 - clamp(hp ?? 0, 0, 1)) * 100).toFixed(1)}% 0 0 0)`);
@@ -423,9 +424,9 @@ export const WIDGETS = {
   },
 
   conditions: {
-    title: 'Conditions et effets', icon: 'alert', paths: [], size: [6, 6], min: [3, 3],
+    title: T('Conditions and Effects', 'Conditions et effets'), icon: 'alert', paths: [], size: [6, 6], min: [3, 3],
     create(el) {
-      el.innerHTML = `<div class="tile list-tile"><div class="tile-label">Conditions et effets</div><ul class="list" data-l></ul></div>`;
+      el.innerHTML = `<div class="tile list-tile"><div class="tile-label">${T('Conditions and Effects', 'Conditions et effets')}</div><ul class="list" data-l></ul></div>`;
       const ul = el.querySelector('[data-l]');
       let sig = null;
       return {
@@ -433,27 +434,27 @@ export const WIDGETS = {
           const c = computeConditions(f);
           if (!el.closest('.grid')?.querySelector('[data-uid="injuries"]')) {
             for (const i of ctx.sc?.session?.injuries ?? []) {
-              c.push({ id: `inj-${i.part}`, name: `Blessure · ${i.part.charAt(0).toUpperCase() + i.part.slice(1)}`,
-                level: i.tier <= 1 ? 'crit' : 'warn', icon: 'health', value: `Niveau ${i.tier}` });
+              c.push({ id: `inj-${i.part}`, name: T(`Injury · ${i.part.charAt(0).toUpperCase() + i.part.slice(1)}`, `Blessure · ${i.part.charAt(0).toUpperCase() + i.part.slice(1)}`),
+                level: i.tier <= 1 ? 'crit' : 'warn', icon: 'health', value: T(`Tier ${i.tier}`, `Niveau ${i.tier}`) });
             }
           }
           const s = c.map((x) => `${x.id}:${x.level}:${x.value}`).join('|') + (f?.actor ? '' : '!');
           if (s === sig) return;
           sig = s;
-          ul.innerHTML = !f?.actor ? '<li class="empty">En attente des données…</li>'
+          ul.innerHTML = !f?.actor ? T('<li class="empty">Waiting for data…</li>', '<li class="empty">En attente des données…</li>')
             : c.length ? c.map((x) => `<li class="item" data-level="${x.level}"><span class="item-icon">${icon(x.icon)}</span>
               <span class="item-text">${x.name}</span><span class="item-val">${x.value}</span></li>`).join('')
-              : '<li class="empty ok">Aucune condition — état nominal</li>';
+              : T('<li class="empty ok">No conditions — status nominal</li>', '<li class="empty ok">Aucune condition — état nominal</li>');
         },
       };
     },
   },
 
   journal: {
-    title: 'Journal', icon: 'log', paths: ['events'], size: [6, 6], min: [3, 3],
+    title: T('Event Log', 'Journal'), icon: 'log', paths: ['events'], size: [6, 6], min: [3, 3],
     create(el) {
-      el.innerHTML = `<div class="tile list-tile"><div class="tile-label">Journal
-        <button class="mini-btn" type="button" data-clear>Effacer</button></div><ul class="list" data-l></ul></div>`;
+      el.innerHTML = `<div class="tile list-tile"><div class="tile-label">${T('Event Log', 'Journal')}
+        <button class="mini-btn" type="button" data-clear>${T('Clear', 'Effacer')}</button></div><ul class="list" data-l></ul></div>`;
       const ul = el.querySelector('[data-l]');
       let ver = -1;
       el.querySelector('[data-clear]').addEventListener('click', () => Journal.clear());
@@ -461,14 +462,14 @@ export const WIDGETS = {
         const b = e.target.closest('[data-dismiss]');
         if (b) Journal.dismiss(Number(b.dataset.dismiss));
       });
-      const hhmm = (d) => d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      const hhmm = (d) => d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
       const render = () => {
           if (Journal.version === ver) return;
           ver = Journal.version;
           ul.innerHTML = Journal.items.length ? Journal.items.map((i) => `<li class="item" data-level="${i.level}">
               <span class="item-icon">${icon(i.icon)}</span><span class="item-text">${esc(i.text)}<small>${hhmm(i.t)}</small></span>
-              <button class="x-btn" type="button" data-dismiss="${i.id}" aria-label="Retirer">${icon('close')}</button></li>`).join('')
-            : '<li class="empty">Aucune notification</li>';
+              <button class="x-btn" type="button" data-dismiss="${i.id}" aria-label="${T('Dismiss', 'Retirer')}">${icon('close')}</button></li>`).join('')
+            : T('<li class="empty">No notifications</li>', '<li class="empty">Aucune notification</li>');
       };
       el.classList.add('no-stale');
       const off = Journal.subscribe(render);
@@ -479,16 +480,16 @@ export const WIDGETS = {
 
   // ---- session de jeu : lue dans Game.log par le pont (pas dans la télémétrie), donc mise à jour même sans frame
   session: {
-    title: 'Session / Serveur', icon: 'radar', paths: ['game.state', 'game.menu_open', 'game.game_mode', 'actor.state.player_name', 'actor.state.location.hierarchy'], size: [6, 6], min: [4, 4],
+    title: T('Session / Server', 'Session / Serveur'), icon: 'radar', paths: ['game.state', 'game.menu_open', 'game.game_mode', 'actor.state.player_name', 'actor.state.location.hierarchy'], size: [6, 6], min: [4, 4],
     create(el) {
       el.classList.add('no-stale');
-      const ROWS = [['state', 'État'], ['location', 'Lieu'], ['ship', 'Véhicule'], ['shard', 'Shard'], ['region', 'Région'], ['server', 'Serveur (DGS)'],
-        ['perf', 'Performances'], ['since', 'Connecté depuis'], ['build', 'Build'], ['telemetry', 'Télémétrie']];
+      const ROWS = [['state', T('State', 'État')], ['location', T('Location', 'Lieu')], ['ship', T('Vehicle', 'Véhicule')], ['shard', 'Shard'], ['region', T('Region', 'Région')], ['server', T('Server (DGS)', 'Serveur (DGS)')],
+        ['perf', T('Performance', 'Performances')], ['since', T('Connected for', 'Connecté depuis')], ['build', 'Build'], ['telemetry', T('Telemetry', 'Télémétrie')]];
       el.innerHTML = `<div class="tile session-tile"><div class="tile-label">Session <span data-player></span> <span class="chip" data-branch>—</span></div>
         ${ROWS.map(([k, label]) => `<div class="kv" data-k="${k}"><span>${label}</span><b>—</b></div>`).join('')}</div>`;
       const cell = Object.fromEntries(ROWS.map(([k]) => [k, el.querySelector(`[data-k="${k}"] b`)]));
       const chip = el.querySelector('[data-branch]'), player = el.querySelector('[data-player]');
-      const MODES = { SC_Default: 'univers persistant', SC_Frontend: 'menu' };
+      const MODES = { SC_Default: T('Persistent Universe', 'univers persistant'), SC_Frontend: T('menu', 'menu') };
       const modeFr = (m) => (!m ? null : MODES[m] ?? (/^EA_/.test(m) ? 'Arena Commander' : m.replace(/^SC_/, '').replace(/_/g, ' ')));
       const dur = (ms) => {
         const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
@@ -501,42 +502,42 @@ export const WIDGETS = {
         setText(chip, s.branch ?? '—');
         if (!s.file && !live) {
           for (const k of Object.keys(cell)) put(k, '—', 'off');
-          put('state', s.enabled === false ? 'Lecture de Game.log désactivée' : 'Game.log introuvable', 'off');
+          put('state', s.enabled === false ? T('Game.log reading disabled', 'Lecture de Game.log désactivée') : T('Game.log not found', 'Game.log introuvable'), 'off');
           return setLevel(el, 'off');
         }
         const idle = !live && s.logUpdatedAt && Date.now() - Date.parse(s.logUpdatedAt) > 5 * 60e3;
         const f = (live && ctx.sc.frame) || {}, gs = SCTelemetry.short(f.game?.state), mode = modeFr(f.game?.game_mode);
         setText(player, f.actor?.state?.player_name ?? '');
         const dbg = f.game?.debug;
-        put('perf', dbg ? [`${Math.round(dbg.fps)} i/s`, dbg.server?.fps ? `serveur ${Math.round(dbg.server.fps)} i/s` : null,
-          dbg.network?.ping_ms != null ? `ping ${Math.round(dbg.network.ping_ms)} ms` : null].filter(Boolean).join(' · ') : f.header ? 'Option « Debug Info » désactivée dans le jeu' : 'Disponible en 5.0',
+        put('perf', dbg ? [T(`${Math.round(dbg.fps)} fps`, `${Math.round(dbg.fps)} i/s`), dbg.server?.fps ? T(`server ${Math.round(dbg.server.fps)} fps`, `serveur ${Math.round(dbg.server.fps)} i/s`) : null,
+          dbg.network?.ping_ms != null ? `ping ${Math.round(dbg.network.ping_ms)} ms` : null].filter(Boolean).join(' · ') : f.header ? T('"Game Telemetry Debug Info" is off in game', 'Option « Debug Info » désactivée dans le jeu') : T('Available in 5.0', 'Disponible en 5.0'),
         dbg ? (dbg.server?.fps < 10 || dbg.network?.ping_ms > 150 ? 'warn' : 'info') : 'off');
         const srv = s.server;
-        if (idle) put('state', 'Jeu fermé ?', 'off');
-        else if (gs === 'LOADING' || (s.loading && !['FRONT_END', 'IN_GAME'].includes(gs))) put('state', 'Chargement / changement de serveur…', 'warn');
-        else if (gs === 'FRONT_END') put('state', 'Menu principal', 'info');
-        else if (gs === 'IN_GAME') put('state', `En jeu${mode ? ' (' + mode + ')' : ''}${f.game.menu_open ? ' · menu ouvert' : ''}`, 'ok');
-        else if (s.phase === 'pu') put('state', 'En jeu (univers persistant)', 'ok');
-        else if (s.phase === 'disconnected') put('state', `Déconnecté${s.disconnect?.reason ? ' — ' + s.disconnect.reason : ''}`, 'warn');
-        else put('state', 'Menu / chargement', 'info');
+        if (idle) put('state', T('Game closed?', 'Jeu fermé ?'), 'off');
+        else if (gs === 'LOADING' || (s.loading && !['FRONT_END', 'IN_GAME'].includes(gs))) put('state', T('Loading / changing server…', 'Chargement / changement de serveur…'), 'warn');
+        else if (gs === 'FRONT_END') put('state', T('Main Menu', 'Menu principal'), 'info');
+        else if (gs === 'IN_GAME') put('state', `${T('In Game', 'En jeu')}${mode ? ' (' + mode + ')' : ''}${f.game.menu_open ? T(' · menu open', ' · menu ouvert') : ''}`, 'ok');
+        else if (s.phase === 'pu') put('state', T('In Game (Persistent Universe)', 'En jeu (univers persistant)'), 'ok');
+        else if (s.phase === 'disconnected') put('state', `${T('Disconnected', 'Déconnecté')}${s.disconnect?.reason ? ' — ' + s.disconnect.reason : ''}`, 'warn');
+        else put('state', T('Menu / loading', 'Menu / chargement'), 'info');
         const hier = (f.actor?.state?.location?.hierarchy ?? []).map((h) => h.display_name).filter(Boolean);
         const loc = hier.length ? { name: hier.at(-1), area: hier.length > 1 ? hier.at(-2) : null } : s.location;
-        put('location', loc ? `${loc.name}${loc.area ? ' · ' + loc.area : ''}${s.transit ? ' · en tram / ascenseur' : ''}` : s.transit ? 'En tram / ascenseur' : null,
+        put('location', loc ? `${loc.name}${loc.area ? ' · ' + loc.area : ''}${s.transit ? T(' · in tram / elevator', ' · en tram / ascenseur') : ''}` : s.transit ? T('In tram / elevator', 'En tram / ascenseur') : null,
           loc || s.transit ? 'info' : 'off');
         if (hier.length) cell.location.parentElement.title = hier.join(' › ');
         // télémétrie : véhicule, sinon siège occupé ; repli Game.log : à bord (canal du vaisseau), aux commandes / dernier piloté
         const tv = prettyVehicle(f.vehicle?.state) || seatVehicle(f.actor?.state?.seat_name);
-        const sh = tv ? `À bord : ${tv}` : s.aboard ? `À bord : ${s.aboard.name}` : s.ship ? `${s.ship.piloting ? 'Aux commandes' : 'Dernier piloté'} : ${s.ship.name}` : null;
+        const sh = tv ? T(`On board: ${tv}`, `À bord : ${tv}`) : s.aboard ? T(`On board: ${s.aboard.name}`, `À bord : ${s.aboard.name}`) : s.ship ? `${s.ship.piloting ? T('Piloting: ', 'Aux commandes : ') : T('Last piloted: ', 'Dernier piloté : ')}${s.ship.name}` : null;
         put('ship', sh, tv || s.aboard || s.ship?.piloting ? 'info' : 'off');
         const shardNo = srv?.shard?.split('_').pop();
-        put('shard', srv ? `${srv.region ?? '?'} · n° ${shardNo}` : null, srv ? 'info' : 'off');
+        put('shard', srv ? T(`${srv.region ?? '?'} · no. ${shardNo}`, `${srv.region ?? '?'} · n° ${shardNo}`) : null, srv ? 'info' : 'off');
         if (srv) cell.shard.parentElement.title = srv.shard;
         put('region', srv?.regionName ?? srv?.region, srv ? 'info' : 'off');
         put('server', srv ? `${srv.address}:${srv.port}` : null, srv ? 'info' : 'off');
         put('since', srv?.joinedAt && s.phase === 'pu' && !idle ? dur(Date.now() - Date.parse(srv.joinedAt)) : null,
           s.phase === 'pu' ? 'info' : 'off');
         put('build', s.version ? `${s.version}${s.changelist ? ` (CL ${s.changelist})` : ''}` : null);
-        put('telemetry', live || s.telemetryService === 'on' ? 'Service actif (port 2942)' : s.telemetryService === 'off' ? 'Non démarrée par ce build' : 'Inconnu',
+        put('telemetry', live || s.telemetryService === 'on' ? T('Service active (port 2942)', 'Service actif (port 2942)') : s.telemetryService === 'off' ? T('Not started by this build', 'Non démarrée par ce build') : T('Unknown', 'Inconnu'),
           live || s.telemetryService === 'on' ? 'ok' : s.telemetryService === 'off' ? 'crit' : 'off');
         setLevel(el, idle ? 'off' : 'info');
       };
@@ -552,18 +553,18 @@ export const WIDGETS = {
   zone: fromSession({
     title: 'Zone', icon: 'shield', paths: ['actor.state.location.jurisdiction', 'actor.state.location.armistice_zone'], size: [6, 3], min: [3, 2], frames: true,
     html: `<div class="tile lamp-tile"><div class="tile-label">Zone</div><div class="lamps" style="--lcols:3">
-      ${['Armistice', 'Espace surveillé', 'Juridiction'].map((l, n) => `<div class="lamp-cell" data-n="${n}"><i class="led"></i><b>${l}</b><small>—</small></div>`).join('')}
+      ${['Armistice', T('Monitored Space', 'Espace surveillé'), T('Jurisdiction', 'Juridiction')].map((l, n) => `<div class="lamp-cell" data-n="${n}"><i class="led"></i><b>${l}</b><small>—</small></div>`).join('')}
       </div></div>`,
     setup(el) {
       const cells = [...el.querySelectorAll('.lamp-cell')].map((c) => ({ c, s: c.querySelector('small') }));
-      const JUR = { UEE: 'UEE', "People's Alliance": 'Alliance du Peuple', Ungoverned: 'Sans juridiction' };
+      const JUR = { UEE: 'UEE', "People's Alliance": T("People's Alliance", 'Alliance du Peuple'), Ungoverned: T('Ungoverned', 'Sans juridiction') };
       const put = (n, text, level) => { setText(cells[n].s, text); setLevel(cells[n].c, level); };
       return (s) => {
         const tl = ctx.sc?.frame?.header ? ctx.sc.frame.actor?.state?.location : null; // 5.0 : donnée du jeu, prioritaire
         const z = { ...(s?.zone ?? {}), ...(tl ? { armistice: !!tl.armistice_zone, ...(tl.jurisdiction?.display_name ? { jurisdiction: tl.jurisdiction.display_name } : {}) } : {}) };
-        put(0, z.armistice == null ? '—' : z.armistice ? 'Combat interdit' : 'Hors zone', z.armistice == null ? 'off' : z.armistice ? 'ok' : 'warn');
-        put(1, z.monitored == null ? '—' : z.monitored ? 'Surveillé' : 'Non surveillé', z.monitored == null ? 'off' : z.monitored ? 'ok' : 'warn');
-        put(2, z.private ? 'Propriété privée' : z.jurisdiction ? JUR[z.jurisdiction] ?? z.jurisdiction : '—',
+        put(0, z.armistice == null ? '—' : z.armistice ? T('Combat forbidden', 'Combat interdit') : T('Outside', 'Hors zone'), z.armistice == null ? 'off' : z.armistice ? 'ok' : 'warn');
+        put(1, z.monitored == null ? '—' : z.monitored ? T('Monitored', 'Surveillé') : T('Unmonitored', 'Non surveillé'), z.monitored == null ? 'off' : z.monitored ? 'ok' : 'warn');
+        put(2, z.private ? T('Private Property', 'Propriété privée') : z.jurisdiction ? JUR[z.jurisdiction] ?? z.jurisdiction : '—',
           z.private ? 'warn' : !z.jurisdiction ? 'off' : z.jurisdiction === 'Ungoverned' ? 'warn' : 'info');
       };
     },
@@ -571,13 +572,13 @@ export const WIDGETS = {
 
   // ---- contrat en cours (notifications + journal de mission du Game.log)
   contract: fromSession({
-    title: 'Contrat', icon: 'data', paths: ['actor.state.tracked_contract'], size: [6, 4], min: [4, 3], tick: true, frames: true,
-    html: `<div class="tile info-tile"><div class="tile-label">Contrat <span class="chip" data-st>—</span></div>
+    title: T('Contract', 'Contrat'), icon: 'data', paths: ['actor.state.tracked_contract'], size: [6, 4], min: [4, 3], tick: true, frames: true,
+    html: `<div class="tile info-tile"><div class="tile-label">${T('Contract', 'Contrat')} <span class="chip" data-st>—</span></div>
       <div class="info-main" data-t>—</div><div class="info-sub" data-o></div><div class="info-foot" data-f></div></div>`,
     setup(el) {
       const [st, t, o, f] = ['st', 't', 'o', 'f'].map((k) => el.querySelector(`[data-${k}]`));
-      const STATES = { active: ['En cours', 'info'], complete: ['Terminé', 'ok'], failed: ['Échoué', 'crit'], abandoned: ['Abandonné', 'warn'],
-        expired: ['Expiré', 'warn'] };
+      const STATES = { active: [T('Active', 'En cours'), 'info'], complete: [T('Complete', 'Terminé'), 'ok'], failed: [T('Failed', 'Échoué'), 'crit'], abandoned: [T('Withdrawn', 'Abandonné'), 'warn'],
+        expired: [T('Expired', 'Expiré'), 'warn'] };
       return (s) => {
         const ms = s?.missions, td = ctx.sc?.frame?.actor?.state?.tracked_contract?.details;
         // 5.0 : contrat suivi fourni par le jeu (titre, donneur, objectif, progression, échéance)
@@ -587,20 +588,21 @@ export const WIDGETS = {
           endsAt: td.ends_at_unix_ms || null, acceptedAt: s?.contract?.title === td.title ? s.contract.acceptedAt : null,
         } : s?.contract;
         const tally = ms && (ms.completed || ms.failed)
-          ? `Session : ${ms.completed} réussie${ms.completed > 1 ? 's' : ''}${ms.failed ? ` · ${ms.failed} ratée${ms.failed > 1 ? 's' : ''}` : ''}` : null;
+          ? T(`Session: ${ms.completed} completed${ms.failed ? ` · ${ms.failed} failed` : ''}`,
+            `Session : ${ms.completed} réussie${ms.completed > 1 ? 's' : ''}${ms.failed ? ` · ${ms.failed} ratée${ms.failed > 1 ? 's' : ''}` : ''}`) : null;
         if (!c) {
-          setText(st, '—'); setLevel(st, 'off'); setText(t, 'Aucun contrat'); setText(o, ''); setText(f, tally ?? '');
+          setText(st, '—'); setLevel(st, 'off'); setText(t, T('No contract', 'Aucun contrat')); setText(o, ''); setText(f, tally ?? '');
           return setLevel(el, 'off');
         }
         const [label, level] = STATES[c.state] ?? [c.state, 'info'];
         setText(st, label); setLevel(st, level);
-        setText(t, `${c.title ?? 'Titre non fourni par le jeu'}${c.giver ? ' — ' + c.giver : ''}`);
+        setText(t, `${c.title ?? T('Title not provided by the game', 'Titre non fourni par le jeu')}${c.giver ? ' — ' + c.giver : ''}`);
         const prog = c.state === 'active' && c.progress?.total ? `[${c.progress.done}/${c.progress.total}] ` : '';
-        setText(o, c.objective ? `${prog}Objectif : ${c.objective}` : prog ? `Objectifs : ${c.progress.done}/${c.progress.total}` : '');
+        setText(o, c.objective ? T(`${prog}Objective: ${c.objective}`, `${prog}Objectif : ${c.objective}`) : prog ? T(`Objectives: ${c.progress.done}/${c.progress.total}`, `Objectifs : ${c.progress.done}/${c.progress.total}`) : '');
         const left = c.endsAt ? (c.endsAt - Date.now()) / 1000 : null;
-        setText(f, [c.state === 'active' && c.acceptedAt ? `Accepté à ${hhmmOf(c.acceptedAt)} · depuis ${since(c.acceptedAt)}`
-          : c.endedAt ? `${label} à ${hhmmOf(c.endedAt)}` : null,
-        left != null && c.state === 'active' ? (left > 0 ? `expire dans ${fmtDur(left)}` : 'délai dépassé') : null, tally].filter(Boolean).join(' · '));
+        setText(f, [c.state === 'active' && c.acceptedAt ? T(`Accepted at ${hhmmOf(c.acceptedAt)} · ${since(c.acceptedAt)} ago`, `Accepté à ${hhmmOf(c.acceptedAt)} · depuis ${since(c.acceptedAt)}`)
+          : c.endedAt ? T(`${label} at ${hhmmOf(c.endedAt)}`, `${label} à ${hhmmOf(c.endedAt)}`) : null,
+        left != null && c.state === 'active' ? (left > 0 ? T(`expires in ${fmtDur(left)}`, `expire dans ${fmtDur(left)}`) : T('time expired', 'délai dépassé')) : null, tally].filter(Boolean).join(' · '));
         setLevel(el, level);
       };
     },
@@ -609,12 +611,12 @@ export const WIDGETS = {
   // ---- navigation quantique : 5.0 vehicle.state.quantum_travel (état, destination, spool, calibration, ETA, distance),
   //      complété par Game.log (départ, carburant estimé, heure d'arrivée) ; sans télémétrie 5.0 : Game.log seul
   nav: fromSession({
-    title: 'Navigation quantique', icon: 'radar', paths: ['vehicle.state.quantum_travel'], size: [6, 4], min: [4, 3], qt: true, frames: true,
-    html: `<div class="tile info-tile"><div class="tile-label">Navigation quantique <span class="chip" data-st>—</span></div>
+    title: T('Quantum Navigation', 'Navigation quantique'), icon: 'radar', paths: ['vehicle.state.quantum_travel'], size: [6, 4], min: [4, 3], qt: true, frames: true,
+    html: `<div class="tile info-tile"><div class="tile-label">${T('Quantum Navigation', 'Navigation quantique')} <span class="chip" data-st>—</span></div>
       <div class="info-main" data-t>—</div><div class="info-sub" data-o></div><div class="info-foot" data-f></div></div>`,
     setup(el) {
       const [st, t, o, f] = ['st', 't', 'o', 'f'].map((k) => el.querySelector(`[data-${k}]`));
-      const pct = (v) => `${Math.round(clamp(v ?? 0, 0, 1) * 100)} %`;
+      const pct = (v) => `${Math.round(clamp(v ?? 0, 0, 1) * 100)}${PCT}`;
       const LV = { OFF: 'off', IDLE: 'ok', ALIGNING: 'warn', TRAVELING: 'warn', COOLDOWN: 'info' };
       return (s) => {
         const fr = ctx.sc?.frame, n = s?.nav;
@@ -623,29 +625,29 @@ export const WIDGETS = {
         const qfuel = fr?.vehicle?.state?.flight?.instruments?.quantum_fuel;
         // la destination disparaît des frames une fois arrivé (IDLE) : on garde celle du dernier saut
         const dest = q?.destination?.display_name || (QT.active ? QT.label : null) || placeName(n?.label, fr, s) || QT.label;
-        setText(st, qs && qs !== 'UNSPECIFIED' ? enumFr(qs) : QT.active ? 'En saut' : '—');
+        setText(st, qs && qs !== 'UNSPECIFIED' ? enumFr(qs) : QT.active ? T('Traveling', 'En saut') : '—');
         setLevel(st, QT.active ? 'warn' : LV[qs] ?? 'off');
-        setText(t, dest ?? 'Aucune destination');
+        setText(t, dest ?? T('No destination', 'Aucune destination'));
         t.title = q?.destination?.id ?? n?.destination ?? '';
         const arrived = n?.arrivedAt && (!n.at || n.arrivedAt >= n.at);
         if (QT.active) { // en saut : ETA du jeu (5.0) sinon estimation (quantum.js)
           const sec = (Date.now() - QT.startAt) / 1000;
-          setText(o, [QT.remaining != null ? `${fmtDist(QT.remaining)} restants` : null,
-            QT.speed >= 0.01 * 299792458 ? `${(QT.speed / 299792458).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} c` : null,
-            n?.start ? `depuis ${n.start}` : null].filter(Boolean).join(' · '));
-          setText(f, QT.eta ? `Arrivée dans ${QT.etaSource === 'donnée du jeu' ? '' : '≈ '}${fmtDur(QT.eta - sec)}` : `En saut depuis ${fmtDur(sec)}`);
+          setText(o, [QT.remaining != null ? T(`${fmtDist(QT.remaining)} remaining`, `${fmtDist(QT.remaining)} restants`) : null,
+            QT.speed >= 0.01 * 299792458 ? `${(QT.speed / 299792458).toLocaleString(LOCALE, { maximumFractionDigits: 2 })} c` : null,
+            n?.start ? T(`from ${n.start}`, `depuis ${n.start}`) : null].filter(Boolean).join(' · '));
+          setText(f, QT.eta ? `${T('Arrival in', 'Arrivée dans')} ${QT.etaSource === T('game data', 'donnée du jeu') ? '' : '≈ '}${fmtDur(QT.eta - sec)}` : T(`Traveling for ${fmtDur(sec)}`, `En saut depuis ${fmtDur(sec)}`));
           return setLevel(el, 'warn');
         }
         if (qs === 'ALIGNING') {
           setText(o, `Spool ${pct(q.spool_ratio)} · Calibration ${pct(q.calibration_ratio)}`);
         } else {
-          const calc = n?.requested && n.requested !== n.destination ? `Itinéraire calculé : ${n.requestedLabel ?? n.requested}` : null;
+          const calc = n?.requested && n.requested !== n.destination ? T(`Calculated route: ${n.requestedLabel ?? n.requested}`, `Itinéraire calculé : ${n.requestedLabel ?? n.requested}`) : null;
           const spool = q && q.spool_ratio > 0 && q.spool_ratio < 1 ? `Spool ${pct(q.spool_ratio)}` : null;
-          setText(o, [spool, n?.start ? `Départ : ${n.start}` : null, calc].filter(Boolean).join(' · '));
+          setText(o, [spool, n?.start ? T(`From: ${n.start}`, `Départ : ${n.start}`) : null, calc].filter(Boolean).join(' · '));
         }
-        setText(f, [typeof qfuel === 'number' ? `Carburant quantique ${pct(qfuel)}` : null,
-          n?.fuel != null ? `besoin estimé ${Math.round(n.fuel).toLocaleString('fr-FR')}` : null,
-          arrived ? `arrivé à ${hhmmOf(n.arrivedAt)}` : n?.at ? `choisie à ${hhmmOf(n.at)}` : null].filter(Boolean).join(' · '));
+        setText(f, [typeof qfuel === 'number' ? T(`Quantum fuel ${pct(qfuel)}`, `Carburant quantique ${pct(qfuel)}`) : null,
+          n?.fuel != null ? T(`estimated need ${Math.round(n.fuel).toLocaleString(LOCALE)}`, `besoin estimé ${Math.round(n.fuel).toLocaleString(LOCALE)}`) : null,
+          arrived ? T(`arrived at ${hhmmOf(n.arrivedAt)}`, `arrivé à ${hhmmOf(n.arrivedAt)}`) : n?.at ? T(`set at ${hhmmOf(n.at)}`, `choisie à ${hhmmOf(n.at)}`) : null].filter(Boolean).join(' · '));
         setLevel(el, qs === 'ALIGNING' ? 'warn' : qs === 'OFF' ? 'off' : q || n ? (arrived ? 'ok' : 'info') : 'off');
       };
     },
@@ -653,9 +655,9 @@ export const WIDGETS = {
 
   // ---- bilan de combat de la session (Game.log) : vaisseaux détruits, personnages tués, morts, dernier tireur
   combatlog: fromSession({
-    title: 'Bilan de combat', icon: 'crosshair', size: [6, 4], min: [4, 3], tick: 2000,
-    html: `<div class="tile info-tile"><div class="tile-label">Bilan de combat <span class="chip" data-st>Session</span></div>
-      <div class="stat3">${[['ships', 'Vaisseaux détruits'], ['kills', 'Personnages tués'], ['deaths', 'Morts']]
+    title: T('Combat Log', 'Bilan de combat'), icon: 'crosshair', size: [6, 4], min: [4, 3], tick: 2000,
+    html: `<div class="tile info-tile"><div class="tile-label">${T('Combat Log', 'Bilan de combat')} <span class="chip" data-st>Session</span></div>
+      <div class="stat3">${[['ships', T('Ships destroyed', 'Vaisseaux détruits')], ['kills', T('Kills', 'Personnages tués')], ['deaths', T('Deaths', 'Morts')]]
         .map(([k, l]) => `<div data-k="${k}"><b>0</b><small>${l}</small></div>`).join('')}</div>
       <div class="info-sub" data-last></div><div class="info-foot" data-att></div></div>`,
     setup(el) {
@@ -663,19 +665,19 @@ export const WIDGETS = {
       const st = el.querySelector('[data-st]'), last = el.querySelector('[data-last]'), att = el.querySelector('[data-att]');
       return (s) => {
         const c = s?.combat;
-        if (!c) { setText(last, 'En attente du Game.log'); setText(att, ''); return setLevel(el, 'off'); }
+        if (!c) { setText(last, T('Waiting for Game.log', 'En attente du Game.log')); setText(att, ''); return setLevel(el, 'off'); }
         const put = (k, v, level) => { setText(num3[k].querySelector('b'), String(v)); setLevel(num3[k], level); };
         put('ships', c.shipKills ?? 0, c.shipKills ? 'ok' : 'off');
         put('kills', c.kills ?? 0, c.kills ? 'ok' : 'off');
         put('deaths', c.deaths ?? 0, c.deaths ? 'crit' : 'off');
         const k = c.lastKill, d = c.lastDeath;
-        const lastK = k ? `Dernière victime : ${k.victim}${k.ship ? ' · ' + k.ship : ''}${k.weapon ? ' · ' + k.weapon : ''} (${hhmmOf(k.at)})` : '';
-        const lastD = d ? `Dernière mort : ${d.cause ?? 'cause inconnue'}${d.killer ? ' · par ' + d.killer : ''} (${hhmmOf(d.at)})` : '';
-        setText(last, [lastK, lastD].filter(Boolean).join('\n') || 'Aucun combat enregistré');
+        const lastK = k ? `${T('Last kill: ', 'Dernière victime : ')}${k.victim}${k.ship ? ' · ' + k.ship : ''}${k.weapon ? ' · ' + k.weapon : ''} (${hhmmOf(k.at)})` : '';
+        const lastD = d ? `${T('Last death: ', 'Dernière mort : ')}${d.cause ?? T('unknown cause', 'cause inconnue')}${d.killer ? T(' · by ', ' · par ') + d.killer : ''} (${hhmmOf(d.at)})` : '';
+        setText(last, [lastK, lastD].filter(Boolean).join('\n') || T('No combat recorded', 'Aucun combat enregistré'));
         const a = c.attacker, hot = a && Date.now() - Date.parse(a.at) < 20e3;
-        setText(att, a ? `${hot ? 'Sous le feu' : 'Dernier tireur'} : ${a.name}${a.target ? ' → ' + a.target : ''} · ${a.hits} impact${a.hits > 1 ? 's' : ''} · ${hhmmOf(a.at)}` : '');
+        setText(att, a ? `${hot ? T('Under fire: ', 'Sous le feu : ') : T('Last attacker: ', 'Dernier tireur : ')}${a.name}${a.target ? ' → ' + a.target : ''} · ${a.hits} ${T('hit', 'impact')}${a.hits > 1 ? 's' : ''} · ${hhmmOf(a.at)}` : '');
         setLevel(att, hot ? 'crit' : 'off');
-        setText(st, hot ? 'Sous le feu' : 'Session'); setLevel(st, hot ? 'crit' : 'off');
+        setText(st, hot ? T('Under fire', 'Sous le feu') : 'Session'); setLevel(st, hot ? 'crit' : 'off');
         setLevel(el, hot ? 'crit' : c.shipKills || c.kills || c.deaths ? 'info' : 'off');
       };
     },
@@ -683,21 +685,21 @@ export const WIDGETS = {
 
   // ---- achats en boutique (Game.log)
   purchases: fromSession({
-    title: 'Achats', icon: 'coin', size: [6, 5], min: [4, 3],
-    html: `<div class="tile list-tile"><div class="tile-label">Achats <span class="chip" data-t>—</span></div><ul class="list" data-l></ul></div>`,
+    title: T('Purchases', 'Achats'), icon: 'coin', size: [6, 5], min: [4, 3],
+    html: `<div class="tile list-tile"><div class="tile-label">${T('Purchases', 'Achats')} <span class="chip" data-t>—</span></div><ul class="list" data-l></ul></div>`,
     setup(el) {
       const ul = el.querySelector('[data-l]'), total = el.querySelector('[data-t]');
       let sig = null;
       return (s) => {
         const p = s?.purchases ?? { total: 0, count: 0, last: [] };
-        setText(total, p.count ? `${p.count} · ${Math.round(p.total).toLocaleString('fr-FR')} aUEC` : '—');
+        setText(total, p.count ? `${p.count} · ${Math.round(p.total).toLocaleString(LOCALE)} aUEC` : '—');
         const k = `${p.count}:${p.total}`;
         if (k === sig) return;
         sig = k;
         ul.innerHTML = p.last.length ? p.last.map((b) => `<li class="item" data-level="info"><span class="item-icon">${icon('coin')}</span>
             <span class="item-text">${b.qty > 1 ? b.qty + ' × ' : ''}${esc(b.item)}<small>${esc(b.shop)} · ${hhmmOf(b.at)}</small></span>
-            <span class="item-val">${Math.round(b.price).toLocaleString('fr-FR')}</span></li>`).join('')
-          : '<li class="empty">Aucun achat pendant cette session</li>';
+            <span class="item-val">${Math.round(b.price).toLocaleString(LOCALE)}</span></li>`).join('')
+          : T('<li class="empty">No purchases this session</li>', '<li class="empty">Aucun achat pendant cette session</li>');
         setLevel(el, p.count ? 'info' : 'off');
       };
     },
@@ -715,8 +717,8 @@ export const WIDGETS = {
           const cs = num(getPath(f, 'actor.state.crime_stat'));
           stars.forEach((s, i) => s.classList.toggle('on', cs != null && i < cs));
           if (cs == null) { setText(b.v, '—'); setText(b.s, f?.actor ? na50(f) : ''); return setLevel(el, 'off'); }
-          setText(b.v, cs ? `Niveau ${cs}` : 'Aucun');
-          setText(b.s, !cs ? 'Pas d’avis de recherche' : cs >= 3 ? 'Recherché : les forces de l’ordre attaquent' : 'Délit : évitez les contrôles');
+          setText(b.v, cs ? `${T('Level', 'Niveau')} ${cs}` : T('None', 'Aucun'));
+          setText(b.s, !cs ? T('Not wanted', 'Pas d’avis de recherche') : cs >= 3 ? T('Wanted: security forces will attack', 'Recherché : les forces de l’ordre attaquent') : T('Offense: avoid security scans', 'Délit : évitez les contrôles'));
           setLevel(el, !cs ? 'ok' : cs >= 3 ? 'crit' : 'warn');
         },
       };
@@ -725,35 +727,35 @@ export const WIDGETS = {
 
   // ---- performances (5.0 : game.debug) : FPS client et serveur, réseau, mémoire vidéo
   perf: {
-    title: 'Performances', icon: 'spark', paths: ['game.debug'], size: [6, 5], min: [4, 3],
+    title: T('Performance', 'Performances'), icon: 'spark', paths: ['game.debug'], size: [6, 5], min: [4, 3],
     create(el) {
-      const ROWS = [['fps', 'FPS du jeu'], ['ft', 'Frame · CPU · GPU'], ['vram', 'Mémoire vidéo'], ['ping', 'Ping · perte'],
-        ['net', 'Débit ↓ · ↑'], ['srv', 'FPS du serveur'], ['hitch', 'Serveur : frame mini / maxi']];
-      el.innerHTML = `<div class="tile session-tile"><div class="tile-label">Performances <span class="chip" data-shard>—</span></div>
+      const ROWS = [['fps', T('Game FPS', 'FPS du jeu')], ['ft', 'Frame · CPU · GPU'], ['vram', T('VRAM', 'Mémoire vidéo')], ['ping', T('Ping · loss', 'Ping · perte')],
+        ['net', T('Bandwidth ↓ · ↑', 'Débit ↓ · ↑')], ['srv', T('Server FPS', 'FPS du serveur')], ['hitch', T('Server: min / max frame', 'Serveur : frame mini / maxi')]];
+      el.innerHTML = `<div class="tile session-tile"><div class="tile-label">${T('Performance', 'Performances')} <span class="chip" data-shard>—</span></div>
         ${ROWS.map(([k, l]) => `<div class="kv" data-k="${k}"><span>${l}</span><b>—</b></div>`).join('')}</div>`;
       const cell = Object.fromEntries(ROWS.map(([k]) => [k, el.querySelector(`[data-k="${k}"] b`)]));
       const chip = el.querySelector('[data-shard]');
       const put = (k, t, lv = 'info') => { setText(cell[k], t ?? '—'); setLevel(cell[k].parentElement, lv); };
-      const r = (v, d = 0) => (typeof v === 'number' ? v.toLocaleString('fr-FR', { maximumFractionDigits: d, minimumFractionDigits: d }) : '—');
+      const r = (v, d = 0) => (typeof v === 'number' ? v.toLocaleString(LOCALE, { maximumFractionDigits: d, minimumFractionDigits: d }) : '—');
       const kbit = (v) => (typeof v === 'number' ? `${r(v / 1000)} kbit/s` : '—');
       return {
         update(f) {
           const d = f?.game?.debug;
           if (!d) {
             for (const k of Object.keys(cell)) put(k, '—', 'off');
-            put('fps', f?.header ? 'Activer « Debug Info » (options du jeu)' : 'Disponible en 5.0', 'off'); setText(chip, '—');
+            put('fps', f?.header ? T('Turn on "Game Telemetry Debug Info" in game options', 'Activer « Debug Info » (options du jeu)') : T('Available in 5.0', 'Disponible en 5.0'), 'off'); setText(chip, '—');
             return setLevel(el, 'off');
           }
           setText(chip, d.shard_name || '—');
-          put('fps', `${r(d.fps)} i/s`, d.fps < 30 ? 'warn' : 'ok');
+          put('fps', T(`${r(d.fps)} fps`, `${r(d.fps)} i/s`), d.fps < 30 ? 'warn' : 'ok');
           put('ft', `${r(d.frame_time_ms, 1)} · ${r(d.main_thread_ms, 1)} · ${d.gpu_ms != null ? r(d.gpu_ms, 1) : '—'} ms`);
-          put('vram', d.vram ? `${r(d.vram.used_mb / 1024, 1)} / ${r(d.vram.budget_mb / 1024, 1)} Go` : '—',
+          put('vram', d.vram ? T(`${r(d.vram.used_mb / 1024, 1)} / ${r(d.vram.budget_mb / 1024, 1)} GB`, `${r(d.vram.used_mb / 1024, 1)} / ${r(d.vram.budget_mb / 1024, 1)} Go`) : '—',
             d.vram && d.vram.used_mb > d.vram.budget_mb * 0.95 ? 'warn' : 'info');
           const n = d.network;
-          put('ping', n ? `${r(n.ping_ms)} ms · ${r(n.packet_loss_percent, 1)} %` : '—', n && (n.ping_ms > 150 || n.packet_loss_percent > 2) ? 'warn' : 'info');
+          put('ping', n ? `${r(n.ping_ms)} ms · ${r(n.packet_loss_percent, 1)}${PCT}` : '—', n && (n.ping_ms > 150 || n.packet_loss_percent > 2) ? 'warn' : 'info');
           put('net', n ? `${kbit(n.bits_per_second_in)} · ${kbit(n.bits_per_second_out)}` : '—');
           const sv = d.server;
-          put('srv', sv ? `${r(sv.fps)} i/s${sv.hitch_count ? ` · ${sv.hitch_count} saccade${sv.hitch_count > 1 ? 's' : ''}` : ''}` : '—',
+          put('srv', sv ? `${r(sv.fps)} ${T('fps', 'i/s')}${sv.hitch_count ? ` · ${sv.hitch_count} ${T('hitch', 'saccade')}${sv.hitch_count > 1 ? T('es', 's') : ''}` : ''}` : '—',
             sv ? (sv.fps < 10 ? 'crit' : sv.fps < 20 ? 'warn' : 'ok') : 'off');
           put('hitch', sv ? `${r(sv.min_frame_time_ms)} / ${r(sv.max_frame_time_ms)} ms` : '—');
           setLevel(el, sv && sv.fps < 10 ? 'warn' : 'info');
@@ -764,8 +766,8 @@ export const WIDGETS = {
 
   // ---- équipement porté (Game.log : AttachmentReceived / rangements) : arme en main, armes, armure, consommables
   gear: fromSession({
-    title: 'Équipement', icon: 'bullets', size: [6, 6], min: [4, 3], tick: 10000,
-    html: `<div class="tile list-tile gear-tile"><div class="tile-label">Équipement</div>
+    title: T('Equipment', 'Équipement'), icon: 'bullets', size: [6, 6], min: [4, 3], tick: 10000,
+    html: `<div class="tile list-tile gear-tile"><div class="tile-label">${T('Equipment', 'Équipement')}</div>
       <div class="gear-hand" data-h></div><div class="gear-count" data-c></div><ul class="list" data-l></ul></div>`,
     setup(el) {
       const [hand, count, ul] = ['h', 'c', 'l'].map((k) => el.querySelector(`[data-${k}]`));
@@ -779,20 +781,20 @@ export const WIDGETS = {
           && !(/drink|food|burrito|bar_|can_|bottle|consumable|gren/i.test(h.cls) && Date.now() - Date.parse(h.at) > 120e3));
         const med = like(/^medPen_attach/).length, gren = like(/^grenade_attach/).length, mags = like(/^magazine_attach_\d/).length;
         const rows = [
-          ['Dos', like(/^wep_stocked/)], ['Arme de poing', [at('wep_sidearm')]], ['Outils', like(/^utility_attach/)],
-          ['Casque', [at('Armor_Helmet')]], ['Torse', [at('Armor_Torso')]], ['Bras', [at('Armor_Arms')]], ['Jambes', [at('Armor_Legs')]],
-          ['Sous-combinaison', [at('Armor_Undersuit')]], ['Sac à dos', [at('backpack')]],
+          [T('Back', 'Dos'), like(/^wep_stocked/)], [T('Sidearm', 'Arme de poing'), [at('wep_sidearm')]], [T('Tools', 'Outils'), like(/^utility_attach/)],
+          [T('Helmet', 'Casque'), [at('Armor_Helmet')]], [T('Torso', 'Torse'), [at('Armor_Torso')]], [T('Arms', 'Bras'), [at('Armor_Arms')]], [T('Legs', 'Jambes'), [at('Armor_Legs')]],
+          [T('Undersuit', 'Sous-combinaison'), [at('Armor_Undersuit')]], [T('Backpack', 'Sac à dos'), [at('backpack')]],
         ].map(([l, v]) => [l, v.filter(Boolean)]).filter(([, v]) => v.length);
         const k = JSON.stringify([held.map((h) => h.id), med, gren, mags, rows.map(([l, v]) => [l, v.map((x) => x.id)])]);
         if (k === sig) return;
         sig = k;
-        hand.innerHTML = held.length ? `${icon('crosshair')}<span><small>En main</small>${held.map((h) => esc(h.name)).join(' + ')}</span>`
-          : `${icon('crosshair')}<span><small>En main</small>Mains libres</span>`;
+        hand.innerHTML = held.length ? `${icon('crosshair')}<span><small>${T('In hand', 'En main')}</small>${held.map((h) => esc(h.name)).join(' + ')}</span>`
+          : `${icon('crosshair')}<span><small>${T('In hand', 'En main')}</small>${T('Hands free', 'Mains libres')}</span>`;
         setClass(hand, 'empty', !held.length);
-        count.innerHTML = [['MédiPen', med, med ? 'ok' : 'warn'], ['Grenades', gren, 'info'], ['Chargeurs', mags, mags ? 'info' : 'warn']]
+        count.innerHTML = [[T('MedPens', 'MédiPen'), med, med ? 'ok' : 'warn'], ['Grenades', gren, 'info'], [T('Magazines', 'Chargeurs'), mags, mags ? 'info' : 'warn']]
           .map(([l, n, lv]) => `<span data-level="${lv}"><b>${n}</b>${l}</span>`).join('');
         ul.innerHTML = rows.length ? rows.map(([l, v]) => `<li class="item kv-item"><span class="item-text"><small>${l}</small>${v.map((x) => esc(x.name)).join(' · ')}</span></li>`).join('')
-          : '<li class="empty">Équipement inconnu (lu dans Game.log à l’équipement)</li>';
+          : T('<li class="empty">Equipment unknown (read from Game.log when equipped)</li>', '<li class="empty">Équipement inconnu (lu dans Game.log à l’équipement)</li>');
         setLevel(el, Object.keys(g).length ? (med ? 'info' : 'warn') : 'off');
       };
     },
@@ -800,8 +802,8 @@ export const WIDGETS = {
 
   // ---- groupe (Game.log) : membres suivis par les marqueurs de groupe, activité (calibrage quantique…)
   party: fromSession({
-    title: 'Groupe', icon: 'role', size: [6, 4], min: [3, 3], tick: 30000,
-    html: `<div class="tile list-tile"><div class="tile-label">Groupe <span class="chip" data-n>—</span></div><ul class="list" data-l></ul></div>`,
+    title: T('Party', 'Groupe'), icon: 'role', size: [6, 4], min: [3, 3], tick: 30000,
+    html: `<div class="tile list-tile"><div class="tile-label">${T('Party', 'Groupe')} <span class="chip" data-n>—</span></div><ul class="list" data-l></ul></div>`,
     setup(el) {
       const n = el.querySelector('[data-n]'), ul = el.querySelector('[data-l]');
       let sig = null;
@@ -813,14 +815,14 @@ export const WIDGETS = {
         const k = JSON.stringify([size, names, act.map((a) => [a.name, a.what, a.at]), Math.floor(Date.now() / 60e3)]);
         if (k === sig) return;
         sig = k;
-        setText(n, size ? `${size} membre${size > 1 ? 's' : ''}` : 'Seul');
+        setText(n, size ? T(`${size} member${size > 1 ? 's' : ''}`, `${size} membre${size > 1 ? 's' : ''}`) : T('Solo', 'Seul'));
         setLevel(n, size ? 'info' : 'off');
         const items = [
-          ...act.map((a) => `<li class="item" data-level="${/terminé/.test(a.what) ? 'ok' : 'info'}"><span class="item-icon">${icon('radar')}</span>
+          ...act.map((a) => `<li class="item" data-level="${a.done ? 'ok' : 'info'}"><span class="item-icon">${icon('radar')}</span>
             <span class="item-text">${esc(a.name)}<small>${esc(a.what)}</small></span><span class="item-val">${hhmmOf(a.at)}</span></li>`),
-          ...(names.length ? [`<li class="item"><span class="item-icon">${icon('person')}</span><span class="item-text">${names.map(esc).join(', ')}<small>membres identifiés</small></span></li>`] : []),
+          ...(names.length ? [`<li class="item"><span class="item-icon">${icon('person')}</span><span class="item-text">${names.map(esc).join(', ')}<small>${T('identified members', 'membres identifiés')}</small></span></li>`] : []),
         ];
-        ul.innerHTML = items.length ? items.join('') : `<li class="empty">${size ? 'Aucune activité récente des membres' : 'Pas de groupe détecté'}</li>`;
+        ul.innerHTML = items.length ? items.join('') : `<li class="empty">${size ? T('No recent member activity', 'Aucune activité récente des membres') : T('No party detected', 'Pas de groupe détecté')}</li>`;
         setLevel(el, size ? 'info' : 'off');
       };
     },
@@ -828,26 +830,26 @@ export const WIDGETS = {
 
   // ---- blessures signalées et respiration (Game.log) : effacées à la mort ou après un lit médical
   injuries: fromSession({
-    title: 'Blessures', icon: 'health', size: [6, 4], min: [3, 3],
-    html: `<div class="tile list-tile"><div class="tile-label">Blessures</div><ul class="list" data-l></ul></div>`,
+    title: T('Injuries', 'Blessures'), icon: 'health', size: [6, 4], min: [3, 3],
+    html: `<div class="tile list-tile"><div class="tile-label">${T('Injuries', 'Blessures')}</div><ul class="list" data-l></ul></div>`,
     setup(el) {
       const ul = el.querySelector('[data-l]');
       let sig = null;
       return (s) => {
         const b = s?.breathing ?? {}, inj = s?.injuries ?? [];
         const items = [
-          ...(b.suffocating ? [['crit', 'lungs', 'Suffocation', 'Oxygène !']] : []),
-          ...(b.depressurized ? [['crit', 'pressure', 'Dépressurisation', 'Casque !']] : []),
+          ...(b.suffocating ? [['crit', 'lungs', T('Asphyxiation', 'Suffocation'), T('Oxygen!', 'Oxygène !')]] : []),
+          ...(b.depressurized ? [['crit', 'pressure', T('Depressurization', 'Dépressurisation'), T('Helmet!', 'Casque !')]] : []),
           ...inj.map((i) => [i.tier <= 1 ? 'crit' : 'warn', 'health',
-            `${esc(i.part.charAt(0).toUpperCase() + i.part.slice(1))}${i.severity ? ' · blessure ' + esc(i.severity) : ''}<small>${TREAT[i.tier] ?? ''}signalée à ${hhmmOf(i.at)}</small>`,
-            `Niveau ${i.tier}`]),
+            `${esc(i.part.charAt(0).toUpperCase() + i.part.slice(1))}${i.severity ? T(` · ${esc(i.severity)} injury`, ` · blessure ${esc(i.severity)}`) : ''}<small>${TREAT[i.tier] ?? ''}${T('reported at', 'signalée à')} ${hhmmOf(i.at)}</small>`,
+            T(`Tier ${i.tier}`, `Niveau ${i.tier}`)]),
         ];
         const k = JSON.stringify(items);
         if (k === sig) return;
         sig = k;
         ul.innerHTML = items.length ? items.map(([lv, ic, text, val]) => `<li class="item" data-level="${lv}"><span class="item-icon">${icon(ic)}</span>
             <span class="item-text">${text}</span><span class="item-val">${val}</span></li>`).join('')
-          : '<li class="empty ok">Aucune blessure signalée</li>';
+          : T('<li class="empty ok">No Injury Detected</li>', '<li class="empty ok">Aucune blessure signalée</li>');
         setLevel(el, items.some((i) => i[0] === 'crit') ? 'crit' : items.length ? 'warn' : 'ok');
       };
     },

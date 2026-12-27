@@ -75,8 +75,8 @@ export function createDamageFx(sc) {
     if (lastEventId != null && s.file === lastFile) {
       for (const e of evs) {
         if (e.id <= lastEventId || !fresh(e.at)) continue;
-        if (/^Mort\b/.test(e.text)) flash('hit', 1);
-        else if (/^Ton vaisseau : /.test(e.text)) flash('hit', 0.9);
+        if (e.level === 'crit' && /^(Death|Mort)\b/.test(e.text)) flash('hit', 1);
+        else if (/^(Your ship: |Ton vaisseau : )/.test(e.text)) flash('hit', 0.9);
       }
     }
     lastEventId = evs.at(-1)?.id ?? 0;

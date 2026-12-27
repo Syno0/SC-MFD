@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -19,11 +19,12 @@
 <body>
   <main>
     <h1>SC · MFD</h1>
-    <p class="dim">Pages connectées à la télémétrie locale de Star Citizen.</p>
+    <p class="dim" data-fr="Pages connectées à la télémétrie locale de Star Citizen.">Pages connected to Star Citizen's local telemetry.</p>
     <ul>
-      <li><a href="explorer.html">Explorateur de télémétrie</a><small>toutes les variables en direct, journal des changements, test des actions</small></li>
-      <li><a href="mfd.html">MFD tactile</a><small>Personnage, Véhicule — personnalisable (écran 10" tactile)</small></li>
+      <li><a href="explorer.html" data-fr="Explorateur de télémétrie">Telemetry explorer</a><small data-fr="toutes les variables en direct, journal des changements, test des actions">every variable live, change log, action testing</small></li>
+      <li><a href="mfd.html" data-fr="MFD tactile">Touch MFD</a><small data-fr="Personnage, véhicule — personnalisable (écran tactile 10 pouces)">character, vehicle — customizable (10-inch touchscreen)</small></li>
     </ul>
   </main>
+  <script type="module">import { translatePage } from './js/i18n.js'; translatePage();</script>
 </body>
 </html>
