@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#050b14">
+  <title>SC MFD</title>
+  <link rel="stylesheet" href="css/mfd.css">
+</head>
+<body class="stale">
+  <header class="nav">
+    <nav class="tabs" id="tabs"></nav>
+    <div class="nav-spacer"></div>
+
+    <div class="view-tools">
+      <button class="btn new-vars" id="new-vars" type="button" hidden><span></span></button>
+      <div class="status" id="status"><i></i><span>…</span></div>
+      <div class="clock" id="clock">--:--</div>
+    </div>
+    <div class="edit-tools">
+      <button class="btn" id="add-btn" type="button"><span>Ajouter</span></button>
+      <button class="btn" id="reset-btn" type="button"><span>Réinitialiser</span></button>
+      <button class="btn" id="restart-btn" type="button"><span>Système</span></button>
+      <button class="btn primary" id="done-btn" type="button"><span>Terminé</span></button>
+    </div>
+    <button class="btn icon-btn" id="edit-btn" type="button" aria-label="Personnaliser"></button>
+    <button class="btn icon-btn" id="fs-btn" type="button" aria-label="Plein écran"></button>
+    <button class="btn icon-btn" id="screen-btn" type="button" aria-label="Changer d'écran" hidden></button>
+  </header>
+
+  <main id="pages"></main>
+
+  <!-- Paramètres (bouton Système du mode Personnaliser) : page plein écran sous l'en-tête -->
+  <section class="settings" id="restart-menu" hidden>
+    <header class="set-head">
+      <h2>Paramètres</h2>
+      <button class="btn icon-btn" id="settings-close" type="button" aria-label="Fermer"></button>
+    </header>
+    <div class="set-grid">
+      <div class="set-col">
+      <div class="set-card" id="autoswitch">
+        <h3>Onglets automatiques</h3>
+        <button type="button" class="menu-toggle" data-as-toggle>Changement auto d'onglet<small>bascule quand on s'assoit / se lève</small><i></i></button>
+        <div class="as-row"><span>À pied</span><div class="as-chips" data-as="foot"></div></div>
+        <div class="as-row"><span>Assis</span><div class="as-chips" data-as="seat"></div></div>
+      </div>
+      <div class="set-card" data-desk-only>
+        <h3>Application</h3>
+        <button type="button" data-restart="app">Redémarrer l'appli<small>recharge la fenêtre MFD</small></button>
+        <button type="button" data-restart="both">Redémarrer le pont et l'appli</button>
+        <button type="button" data-desk="screens">Changer d'écran<small>choisir l'écran qui affiche le MFD</small></button>
+        <button type="button" data-desk="quit" class="danger">Quitter l'appli</button>
+      </div>
+      </div>
+      <div class="set-col">
+      <div class="set-card">
+        <h3>Effets visuels</h3>
+        <button type="button" class="menu-toggle" id="damage-toggle">Contour de dégâts<small>bords rouges quand le perso ou le vaisseau est touché</small><i></i></button>
+        <button type="button" class="menu-toggle" id="qt-toggle">Effet de saut quantique<small>traînées d'étoiles sur les bords pendant le quantum</small><i></i></button>
+      </div>
+      <div class="set-card" id="passphrase">
+        <h3>Connexion au jeu</h3>
+        <div class="pp-head">Phrase secrète du jeu<small id="pp-state">—</small></div>
+        <div class="pp-row">
+          <button type="button" data-pp="paste">Coller<small>menu du jeu › Game Telemetry Passphrase, touche pour copier</small></button>
+          <button type="button" data-pp="clear">Effacer</button>
+        </div>
+        <button type="button" data-restart="bridge">Redémarrer le pont<small>reconnexion au jeu, relecture de Game.log</small></button>
+      </div>
+      </div>
+    </div>
+  </section>
+
+  <aside class="drawer" id="drawer">
+    <header><h2>Ajouter un élément</h2><button class="btn icon-btn" id="drawer-close" type="button" aria-label="Fermer"></button></header>
+    <div class="drawer-body" id="drawer-body"></div>
+  </aside>
+
+  <!-- choix de l'écran (appli de bureau) -->
+  <div class="modal" id="screen-modal" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="screen-title">
+      <header class="set-head">
+        <h2 id="screen-title">Changer d'écran</h2>
+        <button class="btn icon-btn" id="screen-close" type="button" aria-label="Fermer"></button>
+      </header>
+      <div class="scr-map" id="scr-map"></div>
+      <div class="scr-list" id="scr-list"></div>
+      <p class="scr-note" id="scr-note"></p>
+    </div>
+  </div>
+
+  <div class="toasts" id="toasts"></div>
+  <script type="importmap">{ "imports": { "three": "/vendor/three/build/three.module.js", "three/addons/": "/vendor/three/examples/jsm/" } }</script>
+  <script type="module" src="js/mfd/app.js"></script>
+</body>
+</html>

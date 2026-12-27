@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SC Télémétrie — Explorateur</title>
+  <link rel="stylesheet" href="css/explorer.css">
+</head>
+<body>
+  <header class="bar">
+    <div class="brand">SC<span>·</span>TÉLÉMÉTRIE <small>explorateur</small></div>
+    <div class="status">
+      <span id="st-bridge" class="pill">bridge</span>
+      <span id="st-link" class="pill">jeu</span>
+      <span id="st-fps" class="metric">— fps</span>
+      <span id="st-frames" class="metric">0 frames</span>
+      <span id="st-auth" class="pill" role="button" tabindex="0" title="Phrase secrète (5.0) : clic pour coller celle copiée depuis le menu du jeu">phrase</span>
+      <span id="st-game" class="metric dim"></span>
+      <span id="st-mock" class="pill warn" hidden>MOCK</span>
+      <span id="st-trig" class="pill" hidden>triggers off</span>
+    </div>
+    <div class="tools">
+      <button id="btn-rec" class="btn">● Enregistrer</button>
+      <button id="btn-snap" class="btn" title="Télécharger la frame actuelle en JSON">⤓ Frame</button>
+    </div>
+  </header>
+  <p id="st-error" class="banner" hidden></p>
+
+  <main class="grid">
+    <section class="panel vars">
+      <div class="panel-head">
+        <h2>Variables</h2>
+        <input id="var-filter" type="search" placeholder="filtrer (ex. shield, gear, vitals)…" autocomplete="off">
+        <label class="chk"><input id="var-hide-absent" type="checkbox"> masquer les non envoyées</label>
+        <button id="var-collapse" class="btn sm">tout replier</button>
+        <button id="var-expand" class="btn sm">tout déplier</button>
+      </div>
+      <div class="var-cols"><span>chemin</span><span>valeur</span><span title="nombre de changements depuis l'ouverture">Δ</span><span>type</span></div>
+      <div id="var-rows" class="var-rows"></div>
+      <p class="hint">Clic sur une ligne = copier son chemin (pour <code>sc.watch('…')</code>). — = champ <i>optional</i> absent de la frame.</p>
+    </section>
+
+    <section class="panel actions">
+      <div class="panel-head">
+        <h2>Actions <small id="act-count"></small></h2>
+        <input id="act-filter" type="search" placeholder="filtrer…" autocomplete="off">
+        <button id="act-refresh" class="btn sm" title="ListTriggerableActions">↻</button>
+      </div>
+      <form id="act-manual" class="manual">
+        <input id="act-manual-name" placeholder="nom d'action libre (ex. v_lights)" autocomplete="off" spellcheck="false">
+        <input id="act-manual-hold" type="number" min="0" step="50" placeholder="hold ms">
+        <button class="btn">Envoyer</button>
+      </form>
+      <div id="act-list" class="act-list"><p class="dim">En attente de la liste…</p></div>
+      <p class="hint">Actions <b>holdable</b> : la durée d'appui sur le bouton est envoyée en <code>hold_ms</code>.</p>
+    </section>
+
+    <section class="panel log">
+      <div class="panel-head">
+        <h2>Journal</h2>
+        <label class="chk"><input id="log-floats" type="checkbox"> inclure les valeurs continues (float)</label>
+        <label class="chk"><input id="log-pause" type="checkbox"> pause</label>
+        <button id="log-clear" class="btn sm">vider</button>
+      </div>
+      <ol id="log-list" class="log-list"></ol>
+    </section>
+  </main>
+
+  <script type="module" src="js/explorer.js"></script>
+</body>
+</html>

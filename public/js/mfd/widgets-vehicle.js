@@ -1,0 +1,584 @@
+// Widgets véhicule : vol, systèmes, énergie, assistances, combat.
+import { icon } from './icons.js';
+import {
+  getPath, num, ratio, clamp, setText, setLevel, setVar, setClass, fmtNumber, enumFr, NO_READING,
+} from './format.js';
+import { SCTelemetry } from '../sc-telemetry.js';
+import { createHoloView } from './holo-view.js';
+import { tile, gauge, bind, unavailable, lampGrid, triggerMatching, na50 } from './ui.js';
+
+const S = 'vehicle.state';
+const FL = `${S}.flight`;
+const INS = `${FL}.instruments`;
+
+// ---------------------------------------------------------------- noms
+const MANUF = {
+  AEGS: 'Aegis Dynamics', ANVL: 'Anvil Aerospace', ARGO: 'Argo Astronautics', BANU: 'Banu', CNOU: 'Consolidated Outland',
+  CRUS: 'Crusader Industries', DRAK: 'Drake Interplanetary', ESPR: 'Esperia', GAMA: 'Gatac', GLSN: 'Gallenson', GRIN: 'Greycat Industrial',
+  KRIG: 'Kruger Intergalactic', MISC: 'MISC', MRAI: 'Mirai', ORIG: 'Origin Jumpworks', RSI: 'Roberts Space Industries',
+  TMBL: 'Tumbril', VNCL: 'Vanduul', XIAN: "Aopoa", XNAA: 'Aopoa', AOPOA: 'Aopoa',
+  BEHR: 'Behring', KLWE: 'Klaus & Werner', AMRS: 'Amon & Reese', GATS: 'Gallenson Tactical', HRST: 'Hurston Dynamics',
+  APAR: 'Apocalypse Arms', MXOX: 'MaxOx', KBAR: 'KnightBridge Arms', JOKR: 'Joker Engineering', PRAR: 'Preacher Armaments',
+  TOAG: 'Talon', NOVP: 'Nova Pyrotechnica', VOLT: 'Kastak Arms',
+};
+const words = (s) => s.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').trim();
+
+/** 'BEHR_LaserCannon_S5_948783577828' → {manuf:'Behring', model:'Laser Cannon S5'} */
+export function splitName(raw = '') {
+  const clean = raw.replace(/_\d{6,}$/, '');
+  const [head, ...rest] = clean.split('_');
+  if (MANUF[head] && rest.length) return { manuf: MANUF[head], model: words(rest.join('_')) };
+  return { manuf: '', model: words(clean) };
+}
+export function prettyVehicle(st) {
+  if (!st) return '';
+  return splitName(st.class_name || st.name).model;
+}
+
+/** Classe du véhicule tirée du siège (« RSI_Ursa_Rover_SCItem_Seat_Pilot_123 », « RSI_Lynx_SCItem_SeatDashboard_Pilot » → « RSI_Lynx ») :
+ *  seule trace d'un véhicule dont le jeu n'envoie pas le bloc `vehicle` (rover). null si le nom du siège ne la contient pas. */
+export const seatClass = (raw) => /^([A-Z][A-Z0-9]{2,4}_\w+?)_(?:SCItem_)?Seat(?:Dashboard)?(?:_|$)/.exec(raw ?? '')?.[1] ?? null;
+export const seatVehicle = (raw) => seatClass(raw)?.replace(/_/g, ' ') ?? null;
+
+// Véhicules à roues ou à pattes (catalogue myfleet.gg du 2026-12-27, noms internes vérifiés dans Game.log pour la plupart). Greycat et Tumbril ne
+// font que ça. Exclus : motos antigrav (Nox, Dragonfly, X1, Pulse, HoverQuad) et Golem (vaisseau, classé « sol » par erreur sur le site).
+const GROUND = /^(?:GRIN_|TMBL_|ANVL_(?:Auxilia|Ballista|Centurion|Spartan)|ARGO_(?:ATLS|CSV)|DRAK_Mule|MISC_(?:Pelican|Raptor)|ORIG_G12|RSI_(?:Ursa|Lynx))/i;
+/** Véhicule terrestre ? Type donné par le jeu, sinon classe (véhicule, puis siège), sinon Game.log (`session.ship`, aux commandes). */
+export function isGround(f, session = null) {
+  const st = f?.vehicle?.state, type = String(st?.type ?? '');
+  if (/_GROUND$/.test(type)) return true;
+  if (/_(SPACESHIP|GRAVLEV|BOAT)$/.test(type)) return false;
+  const cls = st?.class_name || seatClass(f?.actor?.state?.seat_name) || (session?.ship?.piloting ? session.ship.cls : null);
+  return GROUND.test(cls ?? '');
+}
+export const vehicleIcon = (f, session) => (isGround(f, session) ? 'rover' : 'ship');
+/** Remplace l'icône de `el` seulement quand elle change. */
+export function setIcon(el, name) {
+  if (!el || el.dataset.icon === name) return;
+  el.dataset.icon = name;
+  el.innerHTML = icon(name);
+}
+
+// 4.10 transmet `health` = 0 sans le remplir : on ne l'affiche que si un champ propre à la 5.0 est là.
+const is50 = (f) => getPath(f, `${S}.shields`) != null || getPath(f, `${S}.master_mode`) != null;
+
+// ---------------------------------------------------------------- identité
+const vname = {
+  title: 'Véhicule', icon: 'ship', paths: [`${S}.name`, `${S}.class_name`, `${S}.manufacturer`, `${S}.type`], size: [8, 2], min: [4, 2],
+  create(el) {
+    el.innerHTML = `<div class="tile tile-row"><div class="row-icon">${icon('ship')}</div>
+      <div class="row-text"><div class="tile-label" data-m>Véhicule</div><div class="tile-value"><b data-v>—</b></div><div class="tile-sub" data-s></div></div></div>`;
+    const v = el.querySelector('[data-v]'), m = el.querySelector('[data-m]'), s = el.querySelector('[data-s]'), ic = el.querySelector('.row-icon');
+    return {
+      update(f) {
+        const st = f?.vehicle?.state, seat = st ? null : seatClass(f?.actor?.state?.seat_name);
+        setIcon(ic, vehicleIcon(f));
+        if (seat) { // bloc `vehicle` absent (rover) : au moins le nom, tiré du siège
+          const n = splitName(seat);
+          setText(v, n.model); setText(m, n.manuf || 'Véhicule'); setText(s, isGround(f) ? 'Terrestre' : ''); setLevel(el, 'info');
+          return;
+        }
+        if (!st) { setText(v, 'Aucun véhicule'); setText(m, 'Véhicule'); setText(s, 'Installe-toi à un poste'); setLevel(el, 'off'); return; }
+        const n = splitName(st.class_name || st.name);
+        setText(v, n.model); setText(m, st.manufacturer || n.manuf || 'Véhicule');
+        const landed = getPath(f, `${FL}.state.is_landed`);
+        setText(s, [enumFr(st.type), landed == null ? '' : landed ? 'Posé' : 'En vol'].filter(Boolean).join(' · '));
+        setLevel(el, 'info');
+      },
+    };
+  },
+};
+
+// ---------------------------------------------------------------- vol
+const speed = {
+  title: 'Vitesse', icon: 'chevrons', paths: [`${INS}.speed`], size: [5, 6], min: [2, 3],
+  create(el) {
+    el.innerHTML = tile({ label: 'Vitesse', body: gauge('') });
+    const b = bind(el);
+    b.g.classList.add('big-ring');
+    let scale = 100;
+    return {
+      update(f) {
+        const v = num(getPath(f, `${INS}.speed`));
+        if (v == null) { setText(b.v, '—'); setLevel(el, 'off'); return; }
+        const a = Math.abs(v);
+        while (a > scale) scale *= a > scale * 2 ? 5 : 2;
+        setText(b.v, a < 10 ? a.toFixed(1).replace('.', ',') : Math.round(a).toLocaleString('fr-FR')); setText(b.u, 'm/s');
+        setText(b.s, `Échelle 0–${scale.toLocaleString('fr-FR')}`);
+        setVar(b.g, '--p', clamp(a / scale, 0, 1).toFixed(4));
+        setLevel(el, 'info');
+      },
+    };
+  },
+};
+
+function compassSvg() {
+  let t = '';
+  for (let d = 0; d < 360; d += 5) {
+    const major = d % 30 === 0, len = d % 90 === 0 ? 9 : major ? 6 : 3;
+    t += `<line x1="0" y1="-46" x2="0" y2="${-46 + len}" transform="rotate(${d})" class="${major ? 'maj' : ''}"/>`;
+    if (major) {
+      const lab = { 0: 'N', 90: 'E', 180: 'S', 270: 'O' }[d] ?? String(d / 10);
+      t += `<text x="0" y="-29" transform="rotate(${d})" class="${d % 90 === 0 ? 'card' : ''}">${lab}</text>`;
+    }
+  }
+  return `<svg class="compass" viewBox="-50 -50 100 100"><circle r="47" class="ring"/><g class="rose">${t}</g>
+    <path class="lubber" d="M0 -49 L-4 -56 L4 -56 Z" transform="translate(0 6)"/><path class="plane" d="M0 -9 L6 7 L0 4 L-6 7 Z"/></svg>`;
+}
+const heading = {
+  title: 'Cap', icon: 'radar', paths: [`${INS}.heading`], size: [5, 6], min: [3, 4],
+  create(el) {
+    el.innerHTML = tile({ label: 'Cap', body: compassSvg(), sub: false });
+    const b = bind(el), rose = el.querySelector('.rose');
+    return {
+      update(f) {
+        const h = num(getPath(f, `${INS}.heading`));
+        if (h == null) { setText(b.v, '—'); setLevel(el, 'off'); return; }
+        const d = ((Math.round(h) % 360) + 360) % 360;
+        setText(b.v, `${String(d).padStart(3, '0')}°`);
+        rose.setAttribute('transform', `rotate(${(-h).toFixed(1)})`);
+        setLevel(el, 'info');
+      },
+    };
+  },
+};
+
+const altitude = {
+  title: 'Altitude', icon: 'gravity', paths: [`${INS}.altitude`, `${INS}.radar_altitude`, `${INS}.vertical_speed_indicator`], size: [5, 6], min: [3, 4],
+  create(el) {
+    el.innerHTML = `<div class="tile"><div class="tile-label">Altitude</div>
+      <div class="alt-main"><b data-a>—</b><small data-au></small></div>
+      <div class="kv"><span>Sol (radar)</span><b data-r>—</b></div>
+      <div class="kv"><span>Vitesse verticale</span><b data-z>—</b></div></div>`;
+    const a = el.querySelector('[data-a]'), au = el.querySelector('[data-au]'), r = el.querySelector('[data-r]'), z = el.querySelector('[data-z]');
+    const m = (v) => (v == null || v === NO_READING || Math.abs(v) > 1e30 ? null : v);
+    const fmtAlt = (v) => (Math.abs(v) >= 10000 ? [fmtNumber(Math.round(v / 100) / 10), 'km'] : [Math.round(v).toLocaleString('fr-FR'), 'm']);
+    return {
+      update(f) {
+        const alt = m(num(getPath(f, `${INS}.altitude`))), rad = m(num(getPath(f, `${INS}.radar_altitude`)));
+        const vsi = num(getPath(f, `${INS}.vertical_speed_indicator`));
+        if (alt == null) { setText(a, '—'); setText(au, 'hors atmosphère'); } else { const [t, u] = fmtAlt(alt); setText(a, t); setText(au, u); }
+        setText(r, rad == null ? 'hors portée' : fmtAlt(rad).join(' '));
+        setText(z, vsi == null ? '—' : `${vsi > 0.5 ? '▲' : vsi < -0.5 ? '▼' : '•'} ${fmtNumber(Math.abs(vsi))} m/s`);
+        setLevel(el, rad != null && rad < 30 && vsi != null && vsi < -10 ? 'warn' : alt == null ? 'off' : 'info');
+      },
+    };
+  },
+};
+
+const gmeter = {
+  title: 'Accélération', icon: 'gravity', paths: [`${INS}.g_meter`], size: [4, 4], min: [2, 3],
+  create(el) {
+    el.innerHTML = tile({ label: 'Accélération', body: gauge('gravity') });
+    const b = bind(el);
+    return {
+      update(f) {
+        const g = getPath(f, `${INS}.g_meter`);
+        const cur = num(g?.current), max = num(g?.max);
+        if (cur == null) { setText(b.v, '—'); setText(b.s, 'Pas de mesure'); setLevel(el, 'off'); return; }
+        const p = max ? Math.abs(cur) / max : 0;
+        setText(b.v, fmtNumber(Math.round(cur * 10) / 10)); setText(b.u, 'G'); setText(b.s, max ? `Limite ${fmtNumber(Math.round(max * 10) / 10)} G` : '');
+        setVar(b.g, '--p', clamp(p, 0, 1).toFixed(4));
+        setLevel(el, p > 0.85 ? 'crit' : p > 0.65 ? 'warn' : 'info');
+      },
+    };
+  },
+};
+
+const bar = (cls = '') => `<div class="hbar ${cls}"><i></i></div>`;
+const boost = {
+  title: 'Boost', icon: 'flame', paths: [`${INS}.boost`], size: [6, 4], min: [3, 3],
+  create(el) {
+    el.innerHTML = `<div class="tile"><div class="tile-label">Boost <span class="chip" data-st>—</span></div>
+      <div class="alt-main"><b data-v>—</b><small>%</small></div>
+      <div class="kv"><span>Réserve</span>${bar('res')}</div><div class="kv"><span>Puissance</span>${bar('out')}</div></div>`;
+    const v = el.querySelector('[data-v]'), st = el.querySelector('[data-st]');
+    const res = el.querySelector('.res i'), out = el.querySelector('.out i');
+    return {
+      update(f) {
+        const bo = getPath(f, `${INS}.boost`);
+        if (!bo) { setText(v, '—'); setText(st, '—'); setLevel(el, 'off'); return; }
+        const r = clamp(num(bo.reserves) ?? 0, 0, 1), o = clamp(num(bo.output) ?? 0, 0, 1);
+        setText(v, Math.round(r * 100));
+        res.style.width = `${r * 100}%`; out.style.width = `${o * 100}%`;
+        setText(st, bo.critical ? 'Critique' : bo.engaged ? 'Engagé' : r < 0.999 ? 'Recharge' : 'Prêt');
+        setLevel(el, bo.critical ? 'crit' : r < 0.2 ? 'warn' : 'info');
+        setClass(el, 'engaged', bo.engaged);
+      },
+    };
+  },
+};
+
+const fuel = {
+  title: 'Carburant', icon: 'fuel', paths: [`${INS}.hydrogen_fuel`, `${INS}.quantum_fuel`], size: [5, 6], min: [3, 4],
+  create(el) {
+    const col = (k, lab) => `<div class="fcol" data-k="${k}"><div class="vbar"><i></i></div><b>—</b><span>${lab}</span></div>`;
+    el.innerHTML = `<div class="tile"><div class="tile-label">Carburant</div><div class="fuel">${col('h', 'Hydrogène')}${col('q', 'Quantique')}</div></div>`;
+    const cols = ['h', 'q'].map((k) => { const c = el.querySelector(`[data-k="${k}"]`); return { c, i: c.querySelector('i'), b: c.querySelector('b') }; });
+    return {
+      update(f) {
+        [`${INS}.hydrogen_fuel`, `${INS}.quantum_fuel`].forEach((p, n) => {
+          const v = num(getPath(f, p));
+          const { c, i, b } = cols[n];
+          setText(b, v == null ? '—' : `${Math.round(clamp(v, 0, 1) * 100)} %`);
+          i.style.height = `${clamp(v ?? 0, 0, 1) * 100}%`;
+          setLevel(c, v == null ? 'off' : v < 0.1 ? 'crit' : v < 0.25 ? 'warn' : 'info');
+        });
+        setLevel(el, f?.vehicle ? 'info' : 'off');
+      },
+    };
+  },
+};
+
+const deploy = (v) => {
+  const s = SCTelemetry.short(v);
+  return { text: enumFr(v), level: s === 'DEPLOYED' ? 'ok' : s === 'RETRACTED' ? 'info' : 'warn', flash: /ING$/.test(s) };
+};
+const landing = lampGrid({
+  title: 'Atterrissage', icon: 'gear', cols: 4, size: [6, 2], min: [4, 2], hideMissing: true, empty: 'Pas de données',
+  items: [
+    { path: `${FL}.state.is_landed`, label: 'Posé', map: (v) => (v ? { text: 'Oui', level: 'ok' } : { text: 'En vol', level: 'info' }) },
+    { path: `${FL}.state.gear`, label: 'Train', map: deploy },
+    { path: `${FL}.state.vtol`, label: 'VTOL', map: deploy },
+    { path: `${FL}.state.transformation`, label: 'Transfo.', map: deploy },
+  ],
+});
+
+const mastermode = {
+  title: 'Mode maître', icon: 'crosshair', paths: [`${S}.master_mode`], size: [6, 2], min: [3, 2],
+  create(el) {
+    el.innerHTML = `<div class="tile tile-row"><div class="row-icon">${icon('crosshair')}</div>
+      <div class="row-text"><div class="tile-label">Mode maître</div><div class="tile-value"><b data-v>—</b></div><div class="tile-sub" data-s></div></div></div>`;
+    const v = el.querySelector('[data-v]'), s = el.querySelector('[data-s]');
+    return {
+      update(f) {
+        const mm = getPath(f, `${S}.master_mode`);
+        if (!mm) { setText(v, '—'); setText(s, f?.vehicle ? na50(f, 'pour ce véhicule') : ''); setLevel(el, 'off'); return; }
+        setText(v, enumFr(mm.mode)); setText(s, mm.spooled ? 'Prêt' : 'Préparation…');
+        setLevel(el, mm.spooled ? 'info' : 'warn');
+      },
+    };
+  },
+};
+
+// ---------------------------------------------------------------- systèmes
+const hull = {
+  title: 'Coque', icon: 'ship', paths: [`${S}.health`], size: [4, 5], min: [2, 3],
+  create(el) {
+    el.innerHTML = tile({ label: 'Coque', body: gauge('ship') });
+    const b = bind(el);
+    return {
+      update(f) {
+        setIcon(el.querySelector('.gauge-icon'), vehicleIcon(f));
+        const h = num(getPath(f, `${S}.health`));
+        if (h == null || !is50(f)) { setText(b.v, '—'); setText(b.u, ''); setText(b.s, f?.vehicle ? na50(f, 'pour ce véhicule') : ''); setLevel(el, 'off'); return; }
+        setText(b.v, Math.round(h * 100)); setText(b.u, '%'); setText(b.s, '');
+        setVar(b.g, '--p', clamp(h, 0, 1).toFixed(4));
+        setLevel(el, h < 0.3 ? 'crit' : h < 0.6 ? 'warn' : 'ok');
+      },
+    };
+  },
+};
+
+const shields = {
+  title: 'Boucliers', icon: 'shield', paths: [`${S}.shields`], size: [4, 7], min: [3, 4],
+  create(el) {
+    el.innerHTML = `<div class="tile"><div class="tile-label">Boucliers</div><div class="tile-body">${gauge('shield')}</div>
+      <div class="tile-value"><b data-v>—</b><small data-u></small></div><div class="faces" data-f></div><div class="tile-sub" data-s></div></div>`;
+    const b = bind(el), faces = el.querySelector('[data-f]');
+    let n = -1;
+    return {
+      update(f) {
+        const sh = getPath(f, `${S}.shields`);
+        if (!sh) { setText(b.v, '—'); setText(b.u, ''); setText(b.s, f?.vehicle ? na50(f, 'pour ce véhicule') : ''); faces.innerHTML = ''; n = -1; setLevel(el, 'off'); return; }
+        const lv = clamp(num(sh.level) ?? 0, 0, 1);
+        setText(b.v, Math.round(lv * 100)); setText(b.u, '%'); setText(b.s, '');
+        setVar(b.g, '--p', lv.toFixed(4));
+        const fs = sh.faces ?? [];
+        if (fs.length !== n) { n = fs.length; faces.innerHTML = fs.map((_, i) => `<div class="face"><span>${i + 1}</span>${bar()}</div>`).join(''); }
+        faces.querySelectorAll('.face i').forEach((i, k) => { const v = clamp(fs[k] ?? 0, 0, 1); i.style.width = `${v * 100}%`; setLevel(i.parentElement, v < 0.25 ? 'crit' : v < 0.5 ? 'warn' : 'info'); });
+        setLevel(el, lv < 0.25 ? 'crit' : lv < 0.5 ? 'warn' : 'info');
+      },
+    };
+  },
+};
+
+const doors = lampGrid({
+  title: 'Portes', icon: 'door', cols: 2, size: [4, 2], min: [3, 2], hideMissing: true, empty: 'Pas de portes signalées',
+  items: [
+    { path: `${S}.doors.open_state`, label: 'Ouverture', map: (v) => ({ text: enumFr(v), level: SCTelemetry.short(v) === 'OPENED' ? 'warn' : 'info' }) },
+    { path: `${S}.doors.lock_state`, label: 'Verrou', map: (v) => ({ text: enumFr(v), level: SCTelemetry.short(v) === 'LOCKED' ? 'ok' : 'warn' }) },
+  ],
+});
+
+const ANN = { pwr: 'Énergie', wpn: 'Armes', thr: 'Propulseurs', shld: 'Boucliers', cool: 'Refroidissement', qdrv: 'Quantum', radr: 'Radar', prox: 'Proximité', hit: 'Impact', misl: 'Missile' };
+const annMap = (v) => {
+  const s = SCTelemetry.short(v);
+  const t = { NOMINAL: 'OK', OFF: 'Éteint', MINOR_ON: 'Mineur', MINOR_FLASHING: 'Mineur', MAJOR_ON: 'Majeur', MAJOR_FLASHING: 'Majeur' }[s] ?? s;
+  return { text: t, level: /^MAJOR/.test(s) ? 'crit' : /^MINOR/.test(s) ? 'warn' : s === 'NOMINAL' ? 'ok' : 'off', flash: /FLASHING$/.test(s) };
+};
+const annItems = (keys) => keys.map((k) => ({ path: `${S}.annunciators.${k}`, label: k.toUpperCase(), map: annMap }));
+const annunciators = lampGrid({ title: 'Voyants', icon: 'alert', cols: 5, size: [10, 4], min: [5, 3], items: annItems(Object.keys(ANN)) });
+const combatalerts = lampGrid({ title: 'Alertes combat', icon: 'alert', cols: 2, size: [5, 4], min: [3, 3], items: annItems(['wpn', 'shld', 'hit', 'misl']) });
+
+/** Message principal du bandeau d'alerte (le plus grave d'abord). */
+function alertBanner(f) {
+  const a = getPath(f, `${S}.annunciators`);
+  if (!a) return { text: f?.vehicle ? 'Voyants indisponibles' : 'Aucun véhicule', level: 'off' };
+  let best = null;
+  for (const [k, v] of Object.entries(a)) {
+    const s = SCTelemetry.short(v);
+    const rank = /^MAJOR/.test(s) ? 2 : /^MINOR/.test(s) ? 1 : 0;
+    if (rank && (!best || rank > best.rank)) best = { k, rank };
+  }
+  if (!best) return { text: 'Systèmes nominaux', level: 'ok' };
+  const special = { hit: 'Impact détecté', misl: 'Missile en approche', prox: 'Alerte de proximité' }[best.k];
+  return { text: special ?? `${best.rank === 2 ? 'Panne' : 'Alerte'} ${ANN[best.k].toLowerCase()}`, level: best.rank === 2 ? 'crit' : 'warn' };
+}
+
+// ---------------------------------------------------------------- énergie (inspiré du MFD de gestion d'énergie)
+const POWER = [
+  { key: 'weapons', label: 'Armes', icon: 'bullets', seg: 8, ann: 'wpn', re: /^v_power_toggle_weapons$/ },
+  { key: 'engines', label: 'Moteurs', icon: 'chevrons', seg: 7, ann: 'thr', re: /^v_power_toggle_thrusters$/ },
+  { key: 'shields', label: 'Boucliers', icon: 'shield', seg: 6, ann: 'shld', re: /^v_power_toggle_shields$/ },
+  // pas de champ `power` pour le quantique : allumé sauf quantum_travel.state = OFF (5.0), sinon voyant QDRV éteint
+  { key: 'quantum', label: 'Quantum', icon: 'quantum', seg: 3, ann: 'qdrv', re: /^$/,
+    read: (f, pw) => {
+      const qs = SCTelemetry.short(getPath(f, `${S}.quantum_travel.state`));
+      if (qs && qs !== 'UNSPECIFIED') return qs === 'OFF' ? 0 : 1;
+      const a = SCTelemetry.short(getPath(f, `${S}.annunciators.qdrv`));
+      return a ? (a === 'OFF' ? 0 : 1) : pw ? 0 : null;
+    } },
+  { key: 'sensors', label: 'Radar', icon: 'radar', seg: 4, ann: 'radr', re: /^$/ },
+  { key: 'life_support', label: 'Survie', icon: 'life', seg: 4, re: /^$/ },
+  { key: 'coolers', label: 'Coolers', icon: 'snow', seg: 5, ann: 'cool', re: /^$/ },
+];
+const power = {
+  title: "Gestion d'énergie", icon: 'reactor', paths: [`${S}.power`, `${S}.annunciators`], size: [12, 8], min: [8, 6],
+  cigGap: {
+    short: 'Barres non transmises par CIG',
+    detail: "Le jeu n'envoie que marche/arrêt par système : les barres sont indicatives (pleines = allumé). "
+      + 'Commandes : marche/arrêt armes, moteurs, boucliers seulement ; rien pour quantum, radar, survie, coolers, ni répartition.',
+  },
+  create(el) {
+    el.innerHTML = `<div class="tile power-tile">
+      <div class="pw-head">
+        <div class="pw-stat" data-k="plant">${icon('reactor')}<div><b>—</b><small>Générateurs</small></div></div>
+        <div class="pw-stat" data-k="count">${icon('battery')}<div><b>—</b><small>Systèmes alimentés</small></div></div>
+        <div class="pw-stat" data-k="alerts">${icon('alert')}<div><b>—</b><small>Alertes</small></div></div>
+      </div>
+      <div class="pw-main">
+        <div class="pw-side"><div class="pw-out-label">${icon('reactor')}Sortie</div><div class="pw-out"><b data-on>—</b><span>/</span><b data-tot>—</b></div>
+          <div class="pw-plant" data-plant>—</div></div>
+        <div class="pw-cols">${POWER.map((p) => `<div class="pw-col" data-k="${p.key}">
+            <div class="pw-stack">${'<i></i>'.repeat(p.seg)}</div>
+            <button class="pw-btn" type="button" data-btn="${p.key}">${icon(p.icon)}<span>${p.label}</span></button></div>`).join('')}</div>
+      </div>
+      <div class="pw-banner" data-banner>—</div></div>`;
+    const stat = (k) => el.querySelector(`[data-k="${k}"] b`);
+    const sPlant = stat('plant'), sCount = stat('count'), sAlerts = stat('alerts');
+    const on = el.querySelector('[data-on]'), tot = el.querySelector('[data-tot]'), plant = el.querySelector('[data-plant]'), banner = el.querySelector('[data-banner]');
+    const cols = POWER.map((p) => ({ p, c: el.querySelector(`.pw-col[data-k="${p.key}"]`) }));
+    el.querySelector('.pw-cols').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-btn]');
+      if (!b) return;
+      const p = POWER.find((x) => x.key === b.dataset.btn);
+      triggerMatching(p.re, `Énergie ${p.label.toLowerCase()}`);
+    });
+    return {
+      update(f) {
+        const pw = getPath(f, `${S}.power`);
+        const ann = getPath(f, `${S}.annunciators`) ?? {};
+        let n = 0, total = 0;
+        for (const { p, c } of cols) {
+          let v = pw?.[p.key];
+          if (p.read) v = pw ? p.read(f, pw) ?? 0 : 0;
+          else if (p.key === 'shields' && pw) {
+            const g = pw.shield_generators, em = pw.shield_emitters;
+            v = g && em ? 1 : g || em ? 0.5 : 0;
+          } else v = v ? 1 : 0;
+          if (pw) { total++; if (v) n++; }
+          const lit = pw ? Math.round(v * p.seg) : 0;
+          c.querySelectorAll('.pw-stack i').forEach((i, k) => { setClass(i, 'on', k < lit); setClass(i, 'top', k === lit - 1); });
+          const a = p.ann ? annMap(ann[p.ann]) : null;
+          setLevel(c, !pw ? 'off' : a && (a.level === 'crit' || a.level === 'warn') ? a.level : v ? 'ok' : 'off');
+          setClass(c, 'flash', !!a?.flash);
+        }
+        const plantOn = !!pw?.powerplants;
+        setText(on, pw ? n : '—'); setText(tot, pw ? total : '—');
+        setText(plant, !pw ? 'Aucun véhicule' : plantOn ? 'En ligne' : 'Hors ligne');
+        setLevel(plant, !pw ? 'off' : plantOn ? 'ok' : 'crit');
+        setText(sPlant, !pw ? '—' : plantOn ? 'ON' : 'OFF');
+        setText(sCount, pw ? `${n}/${total}` : '—');
+        const alerts = Object.values(ann).filter((v) => /MINOR|MAJOR/.test(String(v))).length;
+        setText(sAlerts, pw ? alerts : '—');
+        const bn = alertBanner(f);
+        setText(banner, bn.text); setLevel(banner, bn.level);
+        setLevel(el, pw ? 'info' : 'off');
+      },
+    };
+  },
+};
+
+// ---------------------------------------------------------------- assistances
+const SET = `${FL}.settings`;
+const ifcs = lampGrid({
+  title: 'IFCS — assistances de pilotage', icon: 'ship', cols: 4, size: [12, 8], min: [6, 4],
+  items: [
+    ['ifcs_core', 'IFCS'], ['ifcs_coupled', 'Couplé'], ['ifcs_esp', 'ESP'], ['ifcs_stability', 'Stabilité'],
+    ['ifcs_g_safe', 'G-Safe'], ['ifcs_gravity_compensation', 'Comp. gravité'], ['ifcs_wind_compensation', 'Comp. vent'], ['ifcs_command_behaviour', 'Comport. cmd'],
+    ['ifcs_cruise_mode', 'Croisière'], ['ifcs_speed_limiter', 'Limiteur'], ['ifcs_proximity_assist', 'Assist. proximité'], ['ifcs_proximity_assist_landing', 'Assist. atterr.'],
+  ].map(([k, label]) => ({ path: `${SET}.${k}`, label })),
+});
+const yesNo = (v) => (v ? { text: 'Oui', level: 'ok' } : { text: 'Non', level: 'off' });
+const flightopts = lampGrid({
+  title: 'HUD et options', icon: 'data', cols: 2, size: [8, 8], min: [4, 4],
+  items: [
+    ['advanced_hud_enabled_scm', 'HUD avancé SCM'], ['advanced_hud_enabled_nav', 'HUD avancé NAV'], ['advanced_hud_labels', 'Étiquettes HUD'],
+    ['course_prediction', 'Prédiction trajectoire'], ['ifcs_spacebreak_enables_boost', 'Frein spatial → boost'],
+    ['ifcs_g_safe_disabled_by_boost', 'Boost coupe G-Safe'], ['flight_light_amplification', 'Amplification lumière'],
+  ].map(([k, label]) => ({ path: `${SET}.${k}`, label, map: yesNo })),
+});
+
+// ---------------------------------------------------------------- combat
+const weapons = {
+  title: 'Armes', icon: 'bullets', paths: ['weapons.weapons'], size: [9, 12], min: [4, 4],
+  create(el) {
+    el.innerHTML = `<div class="tile list-tile"><div class="tile-label">Armes <span class="chip" data-c>—</span></div><ul class="list" data-l></ul></div>`;
+    const ul = el.querySelector('[data-l]'), cnt = el.querySelector('[data-c]');
+    let sig = '';
+    return {
+      update(f) {
+        const ws = getPath(f, 'weapons.weapons') ?? [];
+        const s = ws.map((w) => `${w.name}${+w.is_powered}${+w.ready_to_fire}${+w.contained_in_preset}`).join('|') + (f?.weapons ? '' : '!');
+        const ready = ws.filter((w) => w.ready_to_fire).length;
+        setText(cnt, ws.length ? `Prêtes ${ready}/${ws.length}` : '—');
+        setLevel(el, !ws.length ? 'off' : ready < ws.length ? 'warn' : 'info');
+        if (s === sig) return;
+        sig = s;
+        ul.innerHTML = !ws.length ? `<li class="empty">${f?.weapons ? 'Aucune arme' : 'Aucun véhicule armé'}</li>`
+          : ws.map((w, i) => {
+            const n = splitName(w.name);
+            const lvl = !w.is_powered ? 'off' : w.ready_to_fire ? 'ok' : 'warn';
+            return `<li class="item weapon" data-level="${lvl}"><span class="w-idx">${i + 1}</span>
+              <span class="item-text">${n.model}<small>${n.manuf}</small></span>
+              <span class="tags"><em class="${w.is_powered ? 'on' : ''}">Alim.</em><em class="${w.ready_to_fire ? 'on' : ''}">Prête</em><em class="${w.contained_in_preset ? 'on' : ''}">Groupe</em></span></li>`;
+          }).join('');
+      },
+    };
+  },
+};
+
+const cms = {
+  title: 'Contre-mesures', icon: 'decoy', paths: ['weapons.countermeasures'], size: [6, 4], min: [3, 3],
+  create(el) {
+    el.innerHTML = `<div class="tile"><div class="tile-label">Contre-mesures</div><div class="cms">
+      <div class="cm" data-t="DECOY">${icon('decoy')}<b>—</b><span>Leurres</span></div>
+      <div class="cm" data-t="NOISE">${icon('noise')}<b>—</b><span>Bruiteurs</span></div></div></div>`;
+    const cells = ['DECOY', 'NOISE'].map((t) => { const c = el.querySelector(`[data-t="${t}"]`); return { t, c, b: c.querySelector('b') }; });
+    return {
+      update(f) {
+        const list = getPath(f, 'weapons.countermeasures') ?? [];
+        for (const { t, c, b } of cells) {
+          const m = list.find((x) => SCTelemetry.short(x.type) === t);
+          setText(b, m ? m.amount : '—');
+          setLevel(c, !m ? 'off' : m.amount === 0 ? 'crit' : m.amount < 5 ? 'warn' : 'info');
+        }
+        setLevel(el, list.length ? 'info' : 'off');
+      },
+    };
+  },
+};
+
+const wsettings = lampGrid({
+  title: 'Réglages de tir', icon: 'crosshair', cols: 3, size: [11, 5], min: [5, 3],
+  items: [
+    { path: 'weapons.preset_name', label: 'Préréglage', map: (v) => ({ text: v || 'Par défaut', level: 'info' }) },
+    { path: 'weapons.preset_index', label: 'N° préréglage', map: (v) => ({ text: `#${v + 1}`, level: 'info' }) },
+    ...[['gimbals_locked', 'Cardans verrouillés'], ['staggered_fire', 'Tir décalé'], ['fallback_convergence_distance', 'Convergence défaut'],
+      ['precision_lines', 'Lignes de précision'], ['use_lag_pips', 'Pips de retard'], ['use_single_pips', 'Pip unique'],
+      ['use_fading_pips', 'Pips estompés'], ['magnified_ui', 'Interface agrandie']].map(([k, label]) => ({ path: `weapons.settings.${k}`, label, map: yesNo })),
+  ],
+});
+
+// ---------------------------------------------------------------- retour de force (manette / HOSAS) + tourelle
+const FFB = 'force_feedback';
+const ffb = {
+  title: 'Retour de force', icon: 'spark', paths: [FFB, 'turret'], size: [12, 4], min: [6, 3],
+  create(el) {
+    const axes = (group, label) => `<div class="ffb-group"><div class="ffb-head">${label}<small>résistance · amortissement</small></div>
+      ${['x', 'y', 'z'].map((a) => `<div class="ffb-axis" data-a="${group}.${a}"><b>${a.toUpperCase()}</b>
+        <div class="ffb-bar"><i class="ffb-r"></i><i class="ffb-d"></i></div><span>—</span></div>`).join('')}</div>`;
+    el.innerHTML = `<div class="tile ffb-tile"><div class="tile-label">Retour de force</div><div class="ffb-body">
+      ${axes('angular', 'Angulaire')}${axes('linear', 'Linéaire')}
+      <div class="ffb-lamps">
+        <div class="lamp-cell" data-k="gunfire"><i class="led"></i><b>Recul tir</b><small>—</small></div>
+        <div class="lamp-cell" data-k="stick_shaker"><i class="led"></i><b>Vibreur</b><small>—</small></div>
+        <div class="lamp-cell" data-k="turret"><i class="led"></i><b>Amplif. tourelle</b><small>—</small></div>
+      </div></div></div>`;
+    const rows = [...el.querySelectorAll('.ffb-axis')].map((r) => ({
+      path: r.dataset.a, r: r.querySelector('.ffb-r'), d: r.querySelector('.ffb-d'), v: r.querySelector('span'),
+    }));
+    const lamp = (k) => { const c = el.querySelector(`[data-k="${k}"]`); return { c, s: c.querySelector('small') }; };
+    const L = { gunfire: lamp('gunfire'), stick_shaker: lamp('stick_shaker'), turret: lamp('turret') };
+    const pct = (v) => `${Math.round(clamp(v, 0, 1) * 100)} %`;
+    return {
+      update(f) {
+        const fb = f?.[FFB];
+        for (const row of rows) {
+          const ax = getPath(fb, row.path);
+          const r = num(ax?.resistance), d = num(ax?.damping);
+          setVar(row.r, '--p', clamp(r ?? 0, 0, 1).toFixed(3));
+          setVar(row.d, '--p', clamp(d ?? 0, 0, 1).toFixed(3));
+          setText(row.v, r == null ? '—' : `${Math.round(r * 100)} · ${Math.round((d ?? 0) * 100)}`);
+        }
+        for (const k of ['gunfire', 'stick_shaker']) {
+          const v = num(fb?.[k]);
+          setText(L[k].s, v == null ? '—' : v > 0 ? pct(v) : 'Inactif');
+          setLevel(L[k].c, v == null ? 'off' : v > 0 ? 'warn' : 'off');
+        }
+        const amp = f?.turret?.light_amplification;
+        setText(L.turret.s, amp == null ? '—' : amp ? 'Active' : 'Inactive');
+        setLevel(L.turret.c, amp ? 'ok' : 'off');
+        setLevel(el, fb ? 'info' : 'off');
+      },
+    };
+  },
+};
+
+// ---------------------------------------------------------------- hologramme 3D
+const HOLO_COLORS = { ok: '#4fc3ff', warn: '#ffb547', crit: '#ff4d5e' };
+/** Pose du modèle : train sorti (ou posé, si le vaisseau n'a pas de train) → modèle au sol. */
+export const isDeployed = (f) => {
+  const g = getPath(f, `${FL}.state.gear`);
+  return g ? /_(DEPLOYED|DEPLOYING)$/.test(g) : !!getPath(f, `${FL}.state.is_landed`);
+};
+const holo = {
+  title: 'Hologramme 3D', icon: 'ship', paths: [], size: [10, 7], min: [4, 4],
+  create(el) {
+    el.innerHTML = `<div class="tile holo-tile"><div class="holo-stage"></div><div class="tile-label">Hologramme</div>
+      <div class="holo-msg" data-s></div><div class="holo-foot" data-d></div></div>`;
+    const msg = el.querySelector('[data-s]'), foot = el.querySelector('[data-d]');
+    const n = (v) => v.toLocaleString('fr-FR', { maximumFractionDigits: 1 });
+    const view = createHoloView(el.querySelector('.holo-stage'), {
+      onState(state, d) {
+        setText(msg, { loading: 'Chargement du modèle…', error: `Modèle 3D indisponible\n${d ?? ''}`, empty: 'Aucun véhicule' }[state] ?? '');
+        setText(foot, state === 'ready' && d.length ? `${n(d.length)} × ${n(d.beam)} × ${n(d.height)} m${d.mass ? ` · ${n(d.mass / 1000)} t` : ''}` : '');
+      },
+    });
+    return {
+      update(f) {
+        const st = f?.vehicle?.state;
+        view.set(st ? (st.class_name || st.name || '').replace(/_\d{6,}$/, '') : null, isDeployed(f));
+        const h = is50(f) ? num(getPath(f, `${S}.health`)) : null, lv = h == null || h >= 0.6 ? 'ok' : h < 0.3 ? 'crit' : 'warn'; // mêmes seuils que Coque
+        view.setColor(HOLO_COLORS[lv]);
+        setLevel(el, !st ? 'off' : lv === 'ok' ? 'info' : lv);
+      },
+      destroy() { view.destroy(); },
+    };
+  },
+};
+
+export const VEHICLE_WIDGETS = {  holo, vname, speed, heading, altitude, gmeter, boost, fuel, landing, mastermode,
+  hull, shields, doors, annunciators, combatalerts, power, ifcs, flightopts, weapons, cms, wsettings, ffb,
+};

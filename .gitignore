@@ -1,0 +1,43 @@
+# Dépendances
+node_modules/
+
+# Secrets et réglages locaux (phrase secrète de la télémétrie)
+config.local.json
+.env
+.env.*
+!.env.example
+
+# Modèles 3D téléchargés (propriété de CIG, ne pas redistribuer)
+cache/
+
+# Données du jeu : enregistrements, captures d'écran, journaux
+recordings/
+Screenshots/
+*.log
+logbackups/
+
+# Fichiers extraits ou copiés du jeu
+*.exe
+USER.cfg
+attributes.xml
+
+# Sorties de build
+dist/
+out/
+build/
+coverage/
+
+# Notes de travail et outils locaux
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+.vscode/
+.idea/
+
+# Fichiers temporaires et système
+*.tmp
+*.bak
+*.swp
+Thumbs.db
+Desktop.ini
+.DS_Store

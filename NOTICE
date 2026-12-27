@@ -1,0 +1,15 @@
+SC MFD
+Copyright 2026 Syno0
+https://github.com/Syno0/SC-MFD
+
+This product includes software developed by Syno0 as part of the SC MFD project.
+
+Star Citizen and its related content are the property of Cloud Imperium Rights
+LLC and Cloud Imperium Rights Ltd. The following material derives from the game
+and is not covered by the Apache License of this project:
+
+- public/img/skeleton.png and public/img/skeleton-fill.png
+- proto/sc_telemetry_v1.proto
+- game content visible in the screenshots under docs/images/
+
+SC MFD is an unofficial fan project, not affiliated with Cloud Imperium Games.

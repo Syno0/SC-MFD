@@ -1,0 +1,5 @@
+
+> sc-mfd@0.1.0 list-actions
+> node server/bridge.js --list-actions
+
+12:43:30 [grpc] list actions failed — DEADLINE_EXCEEDED: Deadline exceeded after 5.003s,name resolution: 0.005s,metadata filters: 0.001s,Waiting for LB pick

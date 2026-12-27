@@ -1,0 +1,30 @@
+{
+  "name": "sc-mfd",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pages web MFD connectées à la télémétrie locale de Star Citizen (gRPC → WebSocket)",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "start": "node server/bridge.js",
+    "mock": "node server/bridge.js --mock",
+    "list-actions": "node server/bridge.js --list-actions",
+    "diag": "node server/diag.js",
+    "holo": "node server/holo.js",
+    "app": "electron desktop/main.cjs",
+    "app:mock": "electron desktop/main.cjs --mock"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@grpc/grpc-js": "^1.14.7",
+    "@grpc/proto-loader": "^0.8.1",
+    "protobufjs": "^8.8.1",
+    "three": "^0.188.0",
+    "ws": "^8.23.0"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0"
+  }
+}
