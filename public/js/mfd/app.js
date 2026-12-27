@@ -52,7 +52,7 @@ function fillCatchAll(cat) {
     && !placed.some((o) => r.x < o.x + o.w && o.x < r.x + r.w && r.y < o.y + o.h && o.y < r.y + r.h);
   for (const it of cands) {
     const def = WIDGETS[it.type];
-    const sizes = it.w ? [[it.w, it.h]] : overfull ? [mid(def), def.min] : [def.size, def.min];
+    const sizes = it.w ? [[it.w, it.h], [2, 3], def.min] : overfull ? [mid(def), def.min] : [def.size, def.min];
     let spot = null;
     for (const [w, h] of sizes) {
       for (let y = 0; !spot && y + h <= cat.rows; y++) {
@@ -144,7 +144,7 @@ main.insertAdjacentHTML('beforeend', `<div id="vehicle-wait" hidden>
   </svg>
   <b></b><small></small><div class="vw-dots"><i></i><i></i><i></i></div>
   <div class="vw-cmds">${VW_CMDS.map(([label, ic], n) => `<button class="btn" type="button" data-cmd="${n}">${icon(ic)}<span>${label}</span></button>`).join('')}</div></div>`);
-const vwEl = $('#vehicle-wait'), vwIconEl = vwEl.querySelector('.vw-icon'), tabIconEl = tabs.querySelector('[data-page="flight"] .tab-icon');
+const vwEl = $('#vehicle-wait'), vwIconEl = vwEl.querySelector('.vw-icon'), tabIconEl = tabs.querySelector('.tab[data-page="flight"] .tab-icon');
 setIcon(vwIconEl, 'ship');
 const vwHolo = createHoloView(vwEl.querySelector('.vw-holo')); // véhicule sans bloc `vehicle` : modèle 3D d'après le siège
 vwEl.addEventListener('click', (e) => {
@@ -270,7 +270,8 @@ function discover() {
     if (changed) saveSeen(p.id);
     state.vars[p.id] = vars;
     state.fresh[p.id] = fresh;
-    const badge = tabs.querySelector(`[data-page="${p.id}"] .badge`);
+    // « .tab » obligatoire : <body> porte aussi data-page (onglet ouvert), un sélecteur plus court prendrait la première pastille
+    const badge = tabs.querySelector(`.tab[data-page="${p.id}"] .badge`);
     badge.hidden = !fresh.length;
     badge.textContent = fresh.length;
   }
