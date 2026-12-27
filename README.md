@@ -2,9 +2,9 @@
 
 Touchscreen MFD for Star Citizen: live ship and character telemetry, action buttons and 3D ship holograms, in the browser or as a desktop app.
 
-**[Try the live demo](https://mfd.sb-pro.fr)**: no installation, no game needed.
+**Best on a small external touchscreen (around 10")**, placed next to your main monitor. It also adapts to any other screen size.
 
-**Best on a small touchscreen.** SC MFD is designed for 10" touchscreens placed next to your main monitor. It adapts well to any screen size, but that is where it works best.
+**[Try the live demo](https://mfd.sb-pro.fr)**: no installation, no game needed.
 
 **Question or problem?** [Open an issue](https://github.com/Syno0/SC-MFD/issues/new).
 
