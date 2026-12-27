@@ -3,6 +3,7 @@
 //
 //   npm run app            → démarre le bridge si besoin, puis la fenêtre MFD sur l'écran tactile
 //   npm run app -- --mock  → idem avec le faux jeu
+//   npm run dist           → fabrique l'installeur Windows (dist/)
 //   MFD_DISPLAY=1          → forcer l'écran (index affiché dans la console au démarrage)
 const { app, BrowserWindow, screen, ipcMain, Tray, Menu, nativeImage, clipboard } = require('electron');
 const { spawn } = require('node:child_process');
@@ -18,11 +19,16 @@ let win = null, tray = null, bridge = null;
 if (!app.requestSingleInstanceLock()) app.quit();
 
 // ---------------------------------------------------------------- bridge
+// Statut du pont, ou null s'il ne répond pas.
 function ping() {
   return new Promise((resolve) => {
-    const req = http.get(`http://127.0.0.1:${PORT}/api/status`, (res) => { res.resume(); resolve(true); });
-    req.on('error', () => resolve(false));
-    req.setTimeout(800, () => { req.destroy(); resolve(false); });
+    const req = http.get(`http://127.0.0.1:${PORT}/api/status`, (res) => {
+      let text = '';
+      res.on('data', (c) => { text += c; });
+      res.on('end', () => { try { resolve(JSON.parse(text)); } catch { resolve({}); } });
+    });
+    req.on('error', () => resolve(null));
+    req.setTimeout(800, () => { req.destroy(); resolve(null); });
   });
 }
 
@@ -30,7 +36,18 @@ async function ensureBridge() {
   if (await ping()) { console.log(`[mfd] bridge déjà lancé sur le port ${PORT}`); return; }
   console.log(`[mfd] démarrage du bridge${MOCK ? ' (faux jeu)' : ''}…`);
   const args = [path.join(__dirname, '..', 'server', 'bridge.js'), ...(MOCK ? ['--mock'] : [])];
-  bridge = spawn(process.env.NODE_BIN || 'node', args, { stdio: 'inherit', windowsHide: true });
+  if (app.isPackaged) {
+    // Appli installée : Node.js n'est pas forcément présent, on utilise celui d'Electron. Données et journal dans AppData.
+    const dir = app.getPath('userData');
+    fs.mkdirSync(dir, { recursive: true });
+    const out = fs.openSync(path.join(dir, 'bridge.log'), 'w');
+    bridge = spawn(process.execPath, args, {
+      cwd: dir, stdio: ['ignore', out, out], windowsHide: true,
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', MFD_PORT: String(PORT), MFD_DATA_DIR: dir, MFD_THREE_DIR: path.join(process.resourcesPath, 'three'), MFD_OWNED: '1' },
+    });
+    fs.closeSync(out);
+  } else bridge = spawn(process.env.NODE_BIN || 'node', args, { stdio: 'inherit', windowsHide: true });
+  bridge.on('error', (e) => console.log(`[mfd] bridge non démarré : ${e.message}`));
   bridge.on('exit', (code) => { console.log(`[mfd] bridge arrêté (code ${code})`); bridge = null; });
   for (let i = 0; i < 60 && !(await ping()); i++) await new Promise((r) => setTimeout(r, 250));
 }
@@ -116,6 +133,7 @@ function createWindow() {
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       backgroundThrottling: false,
+      spellcheck: false, // sinon Chromium télécharge un dictionnaire : l'appli ne doit contacter personne d'elle-même
     },
   });
   placeWindow();
@@ -125,16 +143,7 @@ function createWindow() {
   win.on('closed', () => { win = null; });
 }
 
-function trayIcon() {
-  const n = 16, buf = Buffer.alloc(n * n * 4);
-  for (let y = 0; y < n; y++) {
-    for (let x = 0; x < n; x++) {
-      const o = (y * n + x) * 4, edge = x < 2 || y < 2 || x > 13 || y > 13;
-      buf[o] = 255; buf[o + 1] = edge ? 195 : 90; buf[o + 2] = edge ? 79 : 20; buf[o + 3] = 255; // BGRA
-    }
-  }
-  return nativeImage.createFromBitmap(buf, { width: n, height: n });
-}
+const trayIcon = () => nativeImage.createFromPath(path.join(__dirname, 'icon.png')).resize({ width: 32, height: 32, quality: 'best' });
 
 function nextDisplay() {
   const all = displays();
@@ -198,7 +207,7 @@ async function restartApp(withBridge) {
   spawn(process.execPath, ['-e', script], {
     detached: true, stdio: 'ignore', windowsHide: true,
     env: { ...process.env, ELECTRON_RUN_AS_NODE: '1',
-      MFD_RELAUNCH: JSON.stringify([process.pid, process.execPath, path.join(__dirname, 'main.cjs'), ...process.argv.slice(2)]) },
+      MFD_RELAUNCH: JSON.stringify([process.pid, process.execPath, ...(app.isPackaged ? process.argv.slice(1) : [path.join(__dirname, 'main.cjs'), ...process.argv.slice(2)])]) },
   }).unref();
   try { tray?.destroy(); tray = null; } catch { /* déjà détruite */ }
   try { win?.destroy(); } catch { /* déjà fermée */ }
@@ -216,3 +225,13 @@ app.whenReady().then(async () => {
 
 app.on('window-all-closed', () => app.quit());
 app.on('before-quit', () => { if (bridge) bridge.kill(); });
+// Un pont relancé depuis les Paramètres est détaché : l'appli installée l'arrête aussi, sinon il resterait en arrière-plan.
+let stopped = false;
+app.on('will-quit', async (e) => {
+  if (stopped || restartingApp || !app.isPackaged) return;
+  e.preventDefault();
+  const s = await ping();
+  if (s?.owned && s.pid) try { process.kill(s.pid); } catch { /* déjà arrêté */ }
+  stopped = true;
+  app.quit();
+});

@@ -13,9 +13,10 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { DATA_DIR } from './paths.js';
 
 const API = 'https://api.fleetyards.net/v1';
-export const HOLO_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'cache', 'holo');
+export const HOLO_DIR = path.join(DATA_DIR, 'cache', 'holo');
 const INDEX = path.join(HOLO_DIR, 'index.json');
 const H = 3600e3, INDEX_TTL = 7 * 24 * H, MISS_TTL = 6 * H, MODEL_TTL = 24 * H, RETRY = 5 * 60e3;
 const MAX_FILE = 80e6;

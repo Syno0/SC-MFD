@@ -2,9 +2,16 @@
   "name": "sc-mfd",
   "version": "0.1.0",
   "private": true,
-  "description": "Pages web MFD connectées à la télémétrie locale de Star Citizen (gRPC → WebSocket)",
+  "description": "Touchscreen MFD for Star Citizen",
+  "author": "Syno0",
+  "homepage": "https://github.com/Syno0/SC-MFD",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Syno0/SC-MFD.git"
+  },
   "license": "Apache-2.0",
   "type": "module",
+  "main": "desktop/main.cjs",
   "scripts": {
     "start": "node server/bridge.js",
     "mock": "node server/bridge.js --mock",
@@ -12,10 +19,11 @@
     "diag": "node server/diag.js",
     "holo": "node server/holo.js",
     "app": "electron desktop/main.cjs",
-    "app:mock": "electron desktop/main.cjs --mock"
+    "app:mock": "electron desktop/main.cjs --mock",
+    "dist": "electron-builder --win --publish never"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12"
   },
   "dependencies": {
     "@grpc/grpc-js": "^1.14.7",
@@ -25,6 +33,60 @@
     "ws": "^8.23.0"
   },
   "devDependencies": {
-    "electron": "^45.5.0"
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "io.github.syno0.sc-mfd",
+    "productName": "SC MFD",
+    "copyright": "Copyright 2026 Syno0",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "desktop/**",
+      "server/**",
+      "!server/{extract-proto,probe-raw,diag}.js",
+      "public/**",
+      "proto/**",
+      "LICENSE",
+      "NOTICE",
+      "!node_modules/three/**"
+    ],
+    "extraResources": [
+      {
+        "from": "node_modules/three",
+        "to": "three",
+        "filter": [
+          "package.json",
+          "LICENSE",
+          "build/three.{module,core}.js",
+          "examples/jsm/loaders/{GLTFLoader,DRACOLoader}.js",
+          "examples/jsm/utils/{BufferGeometryUtils,SkeletonUtils}.js",
+          "examples/jsm/libs/draco/**"
+        ]
+      }
+    ],
+    "electronLanguages": [
+      "fr",
+      "en-US"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "desktop/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "artifactName": "SC-MFD-Setup-${version}.${ext}"
+    }
   }
 }

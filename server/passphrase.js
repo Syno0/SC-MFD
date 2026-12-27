@@ -11,10 +11,10 @@
 //   4. phrase collée dans le MFD (config.local.json, hors de public/)
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { DATA_DIR } from './paths.js';
 
 export const MAX_LENGTH = 128;
-const CONFIG_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'config.local.json');
+const CONFIG_FILE = path.join(DATA_DIR, 'config.local.json');
 const BRANCHES = ['PTU', 'LIVE', 'EPTU', 'TECH-PREVIEW', 'HOTFIX'];
 
 /** null si valide, sinon le motif du refus (en français). */

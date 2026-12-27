@@ -34,7 +34,7 @@ import { createHoloStore, HOLO_DIR } from './holo.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(here, '..', 'public');
-const THREE_DIR = path.join(here, '..', 'node_modules', 'three');
+const THREE_DIR = process.env.MFD_THREE_DIR || path.join(here, '..', 'node_modules', 'three');
 
 // ---- config -----------------------------------------------------------------------------------
 const argv = process.argv.slice(2);
@@ -55,7 +55,18 @@ const cfg = {
   waitPort: flag('wait-port'),
   passphrase: opt('passphrase', 'SC_TELEMETRY_PASSPHRASE', null),
 };
-const GAME_DIRS = () => [cfg.gameDir, 'C:\\Program Files\\Roberts Space Industries\\StarCitizen', 'G:\\Games\\RSI\\StarCitizen'].filter(Boolean);
+// Dossier StarCitizen : l'option, sinon les emplacements d'installation courants sur chaque disque (résultat gardé 1 min).
+const COMMON_DIRS = ['Program Files\\Roberts Space Industries', 'Roberts Space Industries', 'RSI', 'Games\\Roberts Space Industries', 'Games\\RSI', 'Games', 'Jeux\\Roberts Space Industries', 'Jeux\\RSI', 'Jeux', '.'];
+let foundDirs = null, foundAt = 0;
+function GAME_DIRS() {
+  if (cfg.gameDir) return [cfg.gameDir];
+  if (!foundDirs || Date.now() - foundAt > 60e3) {
+    foundDirs = [...'CDEFGHIJKLMNOPQRSTUVWXYZ'].filter((d) => fs.existsSync(`${d}:\\`))
+      .flatMap((d) => COMMON_DIRS.map((c) => path.join(`${d}:\\`, c, 'StarCitizen'))).filter((d) => fs.existsSync(d));
+    foundAt = Date.now();
+  }
+  return foundDirs;
+}
 
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 
@@ -238,6 +249,7 @@ function statusPayload() {
     lastFrameAt: state.lastFrameAt || null,
     frames: state.frames,
     fps: state.fps,
+    pid: process.pid, owned: process.env.MFD_OWNED === '1', // lancé par l'appli installée : elle l'arrête en quittant
     auth: { state: state.auth, source: passphrase?.current?.source ?? null, saved: !!passphrase?.hasSaved },
   };
 }
@@ -332,7 +344,21 @@ function stripPre50Defaults(frame) {
   if (vs) vs.health ??= 0;
 }
 
+// Un site web ouvert dans le navigateur peut viser localhost : sans contrôle il lirait la télémétrie et déclencherait des
+// actions. On n'accepte que nos propres pages (Origin = Host) et un Host local : localhost, une IP, ou un nom de machine du
+// réseau (sans point ou en .local) — un nom de domaine qui pointerait vers 127.0.0.1 (« DNS rebinding ») est refusé.
+// Pas d'Origin = programme local (appli, curl) ou simple lecture de page.
+function trusted(req) {
+  const host = req.headers.host ?? '';
+  let name;
+  try { name = new URL(`http://${host}`).hostname; } catch { return false; }
+  if (!(/^\d+\.\d+\.\d+\.\d+$/.test(name) || name.startsWith('[') || !name.includes('.') || name.endsWith('.local'))) return false;
+  if (req.headers['sec-fetch-site'] === 'cross-site' && req.headers['sec-fetch-mode'] !== 'navigate') return false;
+  return !req.headers.origin || req.headers.origin === `http://${host}`;
+}
+
 const server = http.createServer(async (req, res) => {
+  if (!trusted(req)) return sendJson(res, 403, { error: 'origine refusée' });
   const url = new URL(req.url, 'http://x');
   try {
     if (url.pathname === '/api/status') return sendJson(res, 200, statusPayload());
@@ -372,7 +398,7 @@ const server = http.createServer(async (req, res) => {
 // page → server: { type: 'trigger', id?, action, hold_ms? }  |  { type: 'list_actions' }  |  { type: 'restart' }
 //                | { type: 'set_passphrase', id?, passphrase } → passphrase_result {ok, error}
 // (server → page aussi : session = infos de Game.log)
-const wss = new WebSocketServer({ server, path: '/ws' });
+const wss = new WebSocketServer({ server, path: '/ws', verifyClient: ({ req }) => trusted(req) });
 wss.on('error', () => {}); // les erreurs d'écoute sont gérées par listen()
 
 function broadcast(msg) {

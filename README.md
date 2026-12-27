@@ -9,15 +9,95 @@ Touchscreen MFD for Star Citizen: live ship and character telemetry, action butt
 
 ## Contents
 
+- [Install](#install): [installer](#option-1-the-installer) or [from source](#option-2-from-source)
+- [Privacy](#privacy)
+- [How it works](#how-it-works)
 - [Features](#features)
-- [Requirements](#requirements)
-- [Installation](#installation)
-- [Running it](#running-it): [desktop app](#desktop-app-electron) or [web](#web-mode)
+- [Running from source](#running-from-source)
 - [Connecting to the game](#connecting-to-the-game)
 - [Options](#options)
 - [Building your own page](#building-your-own-page)
 - [Troubleshooting](#troubleshooting)
 - [License](#license)
+
+## Install
+
+**If you trust me, use the exe. If you don't, check the source code and install it manually.** Both give you the same app.
+
+You need Windows, on the same PC as the game. Star Citizen 5.0 or later gives you every feature; 4.10 works in read-only mode, with less data.
+
+### Option 1: the installer
+
+1. Download `SC-MFD-Setup-x.y.z.exe` from the [latest release](https://github.com/Syno0/SC-MFD/releases/latest).
+2. Run it. Nothing else to install, and no administrator rights needed.
+3. [Turn on telemetry in the game](#connecting-to-the-game).
+
+Windows may show **"Windows protected your PC"** because the exe is not signed (certificates are expensive). Click **More info**, then **Run anyway**.
+
+Each exe is built by [GitHub Actions](.github/workflows/release.yml) from the public source code, not on my PC. To check that your download is the published file, compare its fingerprint with `SHA256SUMS.txt` in the release:
+
+```powershell
+Get-FileHash .\SC-MFD-Setup-0.1.0.exe
+```
+
+To update, download and run the new installer: your settings are kept. To remove the app, use Windows Settings > Apps. Downloaded models and settings stay in `%APPDATA%\SC MFD`, which you can delete.
+
+### Option 2: from source
+
+Read the code first if you like: the parts that touch your files and the network are all in [`server/`](server) and [`desktop/`](desktop). You need [Node.js](https://nodejs.org) 22.12 or later.
+
+```bash
+git clone https://github.com/Syno0/SC-MFD.git
+cd SC-MFD
+npm install
+npm run app
+```
+
+You can also build the installer yourself with `npm run dist`; it ends up in `dist/`.
+
+## Privacy
+
+**Your data stays on your PC.** SC MFD has no account, no analytics, no tracking and no server of its own. Nothing in the code analyzes your data or sends your telemetry or `Game.log` anywhere.
+
+| What it reads | Why |
+|---|---|
+| The telemetry service provided by CIG in the game | Everything shown about your character and ship |
+| `Game.log` | What telemetry does not provide: server, purchases, combat log… |
+| `USER.cfg` and the game profile (`attributes.xml`) | Only to find the telemetry passphrase, which is only sent to the game on your PC |
+
+It does not read the game's memory or modify its files. Buttons go through the game's official telemetry actions.
+
+**The only internet access** is downloading 3D models: the app asks the public [FleetYards](https://fleetyards.net) API for its ship list and for the model of the ship you are in. No player data is sent, but like any website, FleetYards sees your IP address and which model is requested. Models are then cached on your PC. The code is in [`server/holo.js`](server/holo.js).
+
+By default, the pages can only be opened from your own PC, and other websites are blocked from connecting to them. They are only reachable from your network if you [ask for it](#web-mode).
+
+## How it works
+
+```mermaid
+flowchart LR
+  subgraph PC["Your PC"]
+    subgraph SC["Star Citizen"]
+      T["Telemetry service<br/>(by CIG)"]
+      L["Game.log"]
+    end
+    B["Bridge<br/>(local server)"]
+    A["Desktop app<br/>(touchscreen)"]
+    W["Web browser"]
+  end
+  F["FleetYards<br/>(internet)"]
+
+  T -- "live data" --> B
+  B -- "button actions" --> T
+  L -- "read only" --> B
+  B <--> A
+  B <--> W
+  F -. "3D ship models only" .-> B
+```
+
+- **Star Citizen** shares live data through its telemetry service, and writes events to `Game.log`.
+- **The bridge** is a small local program that reads both and passes them to the pages. Browsers cannot talk to the game directly.
+- **The desktop app** shows the pages full screen on your touchscreen. It starts the bridge for you.
+- **A web browser** can show the same pages at <http://localhost:8742/mfd.html>, including while the desktop app is running.
 
 ## Features
 
@@ -65,21 +145,7 @@ Tap the pencil to move, resize, hide or add widgets on any page. Any telemetry v
 
 ![Screen picker](docs/images/screens.webp)
 
-## Requirements
-
-- Windows, on the same PC as the game
-- [Node.js](https://nodejs.org) 22.12 or later
-- Star Citizen 5.0 or later for all features. 4.10 works in read-only mode, with less data.
-
-## Installation
-
-```bash
-git clone https://github.com/Syno0/SC-MFD.git
-cd SC-MFD
-npm install
-```
-
-## Running it
+## Running from source
 
 | | Desktop app (Electron) | Web |
 |---|---|---|
@@ -134,11 +200,11 @@ Add options after `--`, for example `npm start -- --port 9000`.
 | `--host <address>` | `MFD_HOST` | `127.0.0.1` | `0.0.0.0` opens the pages to your local network |
 | `--no-trigger` | `MFD_NO_TRIGGER=1` | off | Read-only: refuses every action |
 | `--game <host:port>` | `SC_GAME_ADDR` | `127.0.0.1:2942` | Address of the game's telemetry service |
-| `--game-dir <path>` | `SC_GAME_DIR` | auto | `StarCitizen` folder, used to find `Game.log` |
+| `--game-dir <path>` | `SC_GAME_DIR` | auto | `StarCitizen` folder, if the game is installed in an unusual place |
 | `--no-gamelog` | | off | Never reads `Game.log` |
 | `--passphrase <text>` | `SC_TELEMETRY_PASSPHRASE` | auto | Telemetry passphrase |
 
-For the desktop app, use the environment variables. `MFD_DISPLAY=<n>` also forces a display, counting from 0.
+For the desktop app, installed or not, use the environment variables. `MFD_DISPLAY=<n>` also forces a display, counting from 0.
 
 Other commands:
 
@@ -150,11 +216,7 @@ Other commands:
 
 ## Building your own page
 
-The bridge converts the game's gRPC stream into WebSocket messages that a browser can read:
-
-```
-Star Citizen  ── gRPC ──►  server/bridge.js  ── WebSocket + HTTP ──►  public/*.html
-```
+The bridge (`server/bridge.js`) converts the game's gRPC stream into WebSocket messages that the pages in `public/` can read.
 
 The telemetry explorer at <http://localhost:8742/explorer.html> shows every variable live, logs what changes and lets you test actions.
 
@@ -189,7 +251,8 @@ The variables are described in [docs/variables.md](docs/variables.md) (in French
 
 ## Troubleshooting
 
-- **The MFD stays disconnected:** check that Game Telemetry is on and that you have spawned, then run `npm run diag`.
+- **The MFD stays disconnected:** check that Game Telemetry is on and that you have spawned, then run `npm run diag` (from source).
+- **No session data, or the passphrase is not found:** the game may be in an unusual folder. Run `setx SC_GAME_DIR "D:\path\to\StarCitizen"`, then restart the MFD.
 - **"Le pont tourne déjà":** the bridge is already running. Just open the address shown.
 - **The port is used by another program:** choose another one with `npm start -- --port 8743`.
 - **Everything stopped after a game patch:** the telemetry API can change between releases, so the MFD may need an update.
