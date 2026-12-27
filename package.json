@@ -1,6 +1,6 @@
 {
   "name": "sc-mfd",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "description": "Touchscreen MFD for Star Citizen",
   "author": "Syno0",
@@ -18,8 +18,8 @@
     "list-actions": "node server/bridge.js --list-actions",
     "diag": "node server/diag.js",
     "holo": "node server/holo.js",
-    "app": "electron desktop/main.cjs",
-    "app:mock": "electron desktop/main.cjs --mock",
+    "app": "electron desktop/main.cjs --window",
+    "app:mock": "electron desktop/main.cjs --window --mock",
     "dist": "electron-builder --win --publish never"
   },
   "engines": {

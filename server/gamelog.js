@@ -43,7 +43,9 @@ export const freshState = (file, branch) => ({
   contract: null,         // {missionId, title, state: active|complete|failed|abandoned|expired|…, objective, acceptedAt, endedAt,
                           //  progress: {done, total} (objectifs visibles de la mission)}
   objectives: {},         // missionId → {objectiveId: 'inprogress'|'completed'|'withdrawn'|…} (20 missions au plus)
-  missions: { completed: 0, failed: 0, ended: [] }, // missions terminées pendant la session (ended : ids déjà comptés)
+  contracts: {},          // missionId → {title, ended} : contrats acceptés pendant la session (50 au plus), pas seulement le dernier
+  // missions terminées pendant la session (ended : ids déjà comptés ; done : 5 derniers contrats réussis {id, title, at})
+  missions: { completed: 0, failed: 0, ended: [], done: [] },
   nav: null,              // {destination, label, start, fuel, at, arrivedAt} : dernière destination quantique choisie
   ship: null,             // {cls, name, piloting, at} : dernier vaisseau dont on a pris / relâché les commandes
   aboard: null,           // {name, owner, at} : canal de bord rejoint (« You have joined channel 'RSI Ursa Medivac : X' »)
@@ -190,18 +192,28 @@ function syncProgress(s) {
 }
 const MISSION_END = { COMPLETED: 'complete', FAILED: 'failed', ABANDONED: 'abandoned', EXPIRED: 'expired', WITHDRAWN: 'abandoned' };
 const END_FR = { complete: T('Complete', 'terminé'), failed: T('Failed', 'échoué'), abandoned: T('Withdrawn', 'abandonné'), expired: T('Expired', 'expiré') };
+/** Fin d'un contrat accepté (MissionEnded, EndMission ou ancienne notification « Contract Complete ») : comptée une seule fois. */
+function contractEnded(s, line, id, state, title = null) {
+  const known = id ? s.contracts[id] : null, c = s.contract, at = ts(line);
+  const current = !!c && (!id || !c.missionId || c.missionId === id);
+  const name = title ?? known?.title ?? (current ? c.title : null);
+  if (known?.ended || (!known && current && c.state !== 'active')) return false;
+  if (id) s.contracts = { ...s.contracts, [id]: { title: name, ended: true } };
+  if (current) s.contract = { ...c, title: name, state, endedAt: at };
+  if (state === 'complete') s.missions = { ...s.missions, done: [...s.missions.done, { id: id ?? at, title: name, at }].slice(-5) };
+  addEvent(s, line, T(`Contract ${END_FR[state] ?? state}${name ? ': ' + name : ''}`, `Contrat ${END_FR[state] ?? state}${name ? ' : ' + name : ''}`), state === 'complete' ? 'ok' : 'warn', 'data');
+  return true;
+}
 function missionEnded(s, line, id, state) {
   if (s.missions.ended.includes(id)) return false;
   s.missions = {
+    ...s.missions,
     completed: s.missions.completed + (state === 'complete' ? 1 : 0),
     failed: s.missions.failed + (state === 'failed' || state === 'expired' ? 1 : 0),
     ended: [...s.missions.ended, id].slice(-50),
   };
-  const c = s.contract;
-  if (c?.missionId === id && c.state === 'active') {
-    s.contract = { ...c, state, endedAt: ts(line) };
-    addEvent(s, line, T(`Contract ${END_FR[state] ?? state}${c.title ? ': ' + c.title : ''}`, `Contrat ${END_FR[state] ?? state}${c.title ? ' : ' + c.title : ''}`), state === 'complete' ? 'ok' : 'warn', 'data');
-  }
+  // missions cachées du jeu (jamais acceptées comme contrat) : comptées, mais ni Journal ni popup
+  if (s.contracts[id] || s.contract?.missionId === id) contractEnded(s, line, id, state);
   return true;
 }
 /** Activité d'un membre du groupe (calibrage quantique…), la plus récente en premier, 8 au plus. */
@@ -308,16 +320,16 @@ export function parseLine(s, line) {
     if ((m = text.match(/^Contract (Accepted|Complete|Completed|Failed|Abandoned|Withdrawn|Shared)\b:?\s*(.*)$/i))) {
       const word = m[1].toLowerCase(), title = m[2].replace(/^:\s*/, '').trim() || null;
       const tail = title ? `${T(':', ' :')} ${title}` : '';
+      const id = missionId && !/^0+-/.test(missionId) ? missionId : null;
       if (word === 'accepted' || word === 'shared') {
-        const id = missionId && !/^0+-/.test(missionId) ? missionId : null;
+        if (id) s.contracts = Object.fromEntries([...Object.entries(s.contracts).filter(([k]) => k !== id), [id, { title, ended: false }]].slice(-50));
         s.contract = { missionId: id, title, state: 'active', objective: null, acceptedAt: at, endedAt: null, progress: null };
         syncProgress(s);
         addEvent(s, line, `${T('Contract', 'Contrat')} ${word === 'shared' ? T('Shared', 'partagé') : T('Accepted', 'accepté')}${tail}`, 'info', 'data');
       } else {
         const state = word.startsWith('complete') ? 'complete' : word === 'failed' ? 'failed' : 'abandoned';
-        s.contract = { ...(s.contract ?? { missionId, title, objective: null, acceptedAt: null }), title: title ?? s.contract?.title ?? null, state, endedAt: at };
-        addEvent(s, line, `${T('Contract', 'Contrat')} ${END_FR[state]}${tail}`,
-          state === 'complete' ? 'ok' : 'warn', 'data');
+        s.contract ??= { missionId: id, title, state: 'active', objective: null, acceptedAt: null, endedAt: null, progress: null };
+        return contractEnded(s, line, id, state, title);
       }
       return true;
     }
@@ -366,12 +378,9 @@ export function parseLine(s, line) {
     return true;
   }
   if (line.includes('<EndMission>') && (m = line.match(/MissionId\[([0-9a-f-]+)\].*CompletionType\[(\w+)\]/))) {
-    if (s.contract && (!s.contract.missionId || s.contract.missionId === m[1]) && s.contract.state === 'active') {
-      const t = m[2].toLowerCase();
-      s.contract = { ...s.contract, state: t === 'complete' ? 'complete' : t === 'fail' || t === 'failed' ? 'failed' : t === 'abandon' ? 'abandoned' : t, endedAt: ts(line) };
-      return true;
-    }
-    return false;
+    const t = m[2].toLowerCase();
+    if (!s.contracts[m[1]] && !(s.contract && (!s.contract.missionId || s.contract.missionId === m[1]))) return false;
+    return contractEnded(s, line, m[1], t === 'complete' ? 'complete' : t === 'fail' || t === 'failed' ? 'failed' : t === 'abandon' ? 'abandoned' : t);
   }
 
   // ---- fin de mission et objectifs (messages du service de missions)
@@ -664,7 +673,7 @@ export function startGameLogWatcher({ dirs, intervalMs = 5000, onChange = () => 
   return {
     get: () => {
       if (!state) return null;
-      const { killedShips, pendingBuy, ...pub } = state; // états internes du parseur, inutiles aux pages
+      const { killedShips, pendingBuy, contracts, ...pub } = state; // états internes du parseur, inutiles aux pages
       return pub;
     },
     stop: () => clearInterval(timer),

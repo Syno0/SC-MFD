@@ -281,6 +281,8 @@ const hull = {
   },
 };
 
+// ordre des faces : types.proto du SDK officiel (Front, Back, Left, Right) ; une seule face = bulle
+const FACES = [T('Front', 'Avant'), T('Back', 'Arrière'), T('Left', 'Gauche'), T('Right', 'Droite')];
 const shields = {
   title: T('Shields', 'Boucliers'), icon: 'shield', paths: [`${S}.shields`], size: [4, 7], min: [3, 4],
   create(el) {
@@ -296,7 +298,7 @@ const shields = {
         setText(b.v, Math.round(lv * 100)); setText(b.u, '%'); setText(b.s, '');
         setVar(b.g, '--p', lv.toFixed(4));
         const fs = sh.faces ?? [];
-        if (fs.length !== n) { n = fs.length; faces.innerHTML = fs.map((_, i) => `<div class="face"><span>${i + 1}</span>${bar()}</div>`).join(''); }
+        if (fs.length !== n) { n = fs.length; faces.innerHTML = fs.map((_, i) => `<div class="face"><span>${n > 1 ? FACES[i] ?? i + 1 : ''}</span>${bar()}</div>`).join(''); }
         faces.querySelectorAll('.face i').forEach((i, k) => { const v = clamp(fs[k] ?? 0, 0, 1); i.style.width = `${v * 100}%`; setLevel(i.parentElement, v < 0.25 ? 'crit' : v < 0.5 ? 'warn' : 'info'); });
         setLevel(el, lv < 0.25 ? 'crit' : lv < 0.5 ? 'warn' : 'info');
       },
@@ -556,25 +558,52 @@ export const isDeployed = (f) => {
   const g = getPath(f, `${FL}.state.gear`);
   return g ? /_(DEPLOYED|DEPLOYING)$/.test(g) : !!getPath(f, `${FL}.state.is_landed`);
 };
+const HOLO_VIEWS = { // [yaw, pitch] ; yaw 0 = vu de l'arrière
+  iso: ['3/4', [Math.PI - 0.7, 0.32]], front: [T('Front', 'Avant'), [Math.PI, 0.12]], rear: [T('Back', 'Arrière'), [0, 0.12]],
+  left: [T('Left', 'Gauche'), [Math.PI / 2, 0.08]], right: [T('Right', 'Droite'), [-Math.PI / 2, 0.08]], top: [T('Top', 'Dessus'), [0, Math.PI / 2]],
+};
+const HOLO_KEY = 'mfd.holo.view'; // {spin, view} ou {spin, at: [yaw, pitch]} (position choisie au doigt)
 const holo = {
   title: T('3D Hologram', 'Hologramme 3D'), icon: 'ship', paths: [], size: [10, 7], min: [4, 4],
   create(el) {
     el.innerHTML = `<div class="tile holo-tile"><div class="holo-stage"></div><div class="tile-label">${T('Hologram', 'Hologramme')}</div>
-      <div class="holo-msg" data-s></div><div class="holo-foot" data-d></div></div>`;
+      <div class="holo-msg" data-s></div><div class="holo-views"><button type="button" data-spin title="${T('Auto-rotate', 'Rotation automatique')}" aria-label="${T('Auto-rotate', 'Rotation automatique')}">${icon('rotate')}</button>${
+  Object.entries(HOLO_VIEWS).map(([k, [label]]) => `<button type="button" data-view="${k}">${label}</button>`).join('')}</div>
+      <div class="holo-foot" data-d></div></div>`;
     const msg = el.querySelector('[data-s]'), foot = el.querySelector('[data-d]');
     const n = (v) => v.toLocaleString(LOCALE, { maximumFractionDigits: 1 });
+    let onTurn = () => {};
     const view = createHoloView(el.querySelector('.holo-stage'), {
+      onTurn: (...a) => onTurn(...a),
       onState(state, d) {
         setText(msg, { loading: T('Loading model…', 'Chargement du modèle…'), error: T(`3D model unavailable\n${d ?? ''}`, `Modèle 3D indisponible\n${d ?? ''}`), empty: T('No vehicle', 'Aucun véhicule') }[state] ?? '');
         setText(foot, state === 'ready' && d.length ? `${n(d.length)} × ${n(d.beam)} × ${n(d.height)} m${d.mass ? ` · ${n(d.mass / 1000)} t` : ''}` : '');
       },
     });
+    // position : rotation automatique, vue choisie, ou laissée là où le doigt l'a mise
+    let pos = { spin: true };
+    try { pos = { ...pos, ...JSON.parse(localStorage.getItem(HOLO_KEY) ?? '{}') }; } catch { /* réglage illisible : défaut */ }
+    const bar = el.querySelector('.holo-views');
+    const applyView = (animate) => {
+      view.setView({ spin: pos.spin, at: pos.spin ? null : HOLO_VIEWS[pos.view]?.[1] ?? pos.at, animate });
+      for (const b of bar.children) b.classList.toggle('active', 'spin' in b.dataset ? pos.spin : !pos.spin && b.dataset.view === pos.view);
+    };
+    const setPos = (p) => { pos = p; localStorage.setItem(HOLO_KEY, JSON.stringify(p)); applyView(true); };
+    onTurn = (yaw, pitch) => { if (!pos.spin) setPos({ spin: false, at: [yaw, pitch] }); };
+    bar.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.view) setPos({ spin: false, view: b.dataset.view });
+      else setPos(pos.spin ? { spin: false, at: view.angles() } : { spin: true });
+    });
+    applyView(false);
     return {
       update(f) {
         const st = f?.vehicle?.state;
         view.set(st ? (st.class_name || st.name || '').replace(/_\d{6,}$/, '') : null, isDeployed(f));
         const h = is50(f) ? num(getPath(f, `${S}.health`)) : null, lv = h == null || h >= 0.6 ? 'ok' : h < 0.3 ? 'crit' : 'warn'; // mêmes seuils que Coque
         view.setColor(HOLO_COLORS[lv]);
+        view.setShields(st?.shields?.faces);
         setLevel(el, !st ? 'off' : lv === 'ok' ? 'info' : lv);
       },
       destroy() { view.destroy(); },

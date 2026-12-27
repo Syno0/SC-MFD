@@ -11,6 +11,8 @@ import { flatten, describePath, describeValue, enumFr, setText } from './format.
 import { ctx, triggerMatching } from './ui.js';
 import { createDamageFx } from './damage.js';
 import { createQuantumFx } from './quantum.js';
+import { createContractPopup } from './contract-popup.js';
+import { setupWindowMode } from './window-mode.js';
 
 translatePage();
 const $ = (s) => document.querySelector(s);
@@ -390,11 +392,11 @@ $('#fs-btn').addEventListener('click', () => {
 });
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 
-for (const [sel, ic] of [['#edit-btn', 'edit'], ['#fs-btn', 'fullscreen'], ['#add-btn', 'plus'], ['#reset-btn', 'reset'], ['#restart-btn', 'gear'], ['#done-btn', 'check'], ['#drawer-close', 'close'], ['#settings-close', 'close'], ['#screen-btn', 'screens'], ['#quit-btn', 'close'], ['#screen-close', 'close'], ['#new-vars', 'spark']]) {
+for (const [sel, ic] of [['#edit-btn', 'edit'], ['#fs-btn', 'fullscreen'], ['#add-btn', 'plus'], ['#reset-btn', 'reset'], ['#restart-btn', 'cog'], ['#done-btn', 'check'], ['#drawer-close', 'close'], ['#screen-btn', 'screens'], ['#quit-btn', 'close'], ['#screen-close', 'close'], ['#new-vars', 'spark']]) {
   $(sel).insertAdjacentHTML('afterbegin', icon(ic));
 }
 
-// application de bureau (fenêtre sans cadre ni focus) : ses commandes sont dans le menu Système du mode Personnaliser
+// application de bureau (fenêtre sans cadre ni focus) : ses commandes sont dans les Paramètres du mode Personnaliser
 if (window.mfdDesktop) {
   $('#fs-btn').hidden = true;
   $('#quit-btn').hidden = false;
@@ -444,6 +446,7 @@ if (desktop?.listDisplays) {
   $('#screen-btn').addEventListener('click', openScreens);
   desktop.onDisplays((list) => { if (!screenModal.hidden) renderScreens(list); });
 }
+if (desktop?.windowState) setupWindowMode(desktop, $('#scr-opts'), $('.nav')); // absent des versions installées plus anciennes
 $('#screen-close').addEventListener('click', closeScreens);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeScreens(); });
 screenModal.addEventListener('click', async (e) => {
@@ -455,7 +458,7 @@ screenModal.addEventListener('click', async (e) => {
   if (!(await desktop.chooseDisplay(Number(b.dataset.screen)))) toast(T('This display is no longer available', 'Cet écran n\'est plus disponible'), 'bad');
 });
 
-// ---------------------------------------------------------------- menu Système (mode Personnaliser) : redémarrer le pont / l'appli
+// ---------------------------------------------------------------- Paramètres (mode Personnaliser) : redémarrer le pont / l'appli
 // page plein écran sous l'en-tête ; fermée par ✕, Échap, la sortie du mode Personnaliser ou un changement d'onglet
 const restartMenu = $('#restart-menu');
 for (const b of restartMenu.querySelectorAll('[data-desk-only]')) b.hidden = !window.mfdDesktop;
@@ -465,7 +468,6 @@ function openSettings(on) {
   if (on) closeDrawer();
 }
 $('#restart-btn').addEventListener('click', () => openSettings(restartMenu.hidden));
-$('#settings-close').addEventListener('click', () => openSettings(false));
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !restartMenu.hidden) openSettings(false); });
 tabs.addEventListener('click', () => openSettings(false));
 $('#done-btn').addEventListener('click', () => openSettings(false));
@@ -536,6 +538,8 @@ qtBtn.addEventListener('click', () => {
   qtBtn.classList.toggle('on', qtFx.enabled);
   toast(qtFx.enabled ? T('Quantum travel effect on', 'Effet de saut quantique activé') : T('Quantum travel effect off', 'Effet de saut quantique désactivé'));
 });
+
+createContractPopup(sc); // popup verte « contrat terminé »
 
 // langue de l'interface : changement → la page se recharge
 for (const b of document.querySelectorAll('[data-lang]')) {

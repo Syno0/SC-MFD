@@ -19,7 +19,7 @@ Source: `proto/sc_telemetry_v1.proto`, plus observations in game. The explorer (
 | `lights_enabled` | bool | |
 | `health` | float 0–1 | **5.0**; 1 = intact |
 | `doors?` | `open_state` OPENED/CLOSED, `lock_state` UNLOCKED/LOCKED | |
-| `shields?` | `level` float 0–1, `faces[]` float | **5.0**; one value per face |
+| `shields?` | `level` float 0–1, `faces[]` float | **5.0**; 1, 2 or 4 values, in order: front, back, left, right |
 | `master_mode?` | `mode` NAVIGATION/SCM/STEALTH, `spooled` bool | **5.0** |
 | `power?` | bool: `powerplants engines weapons coolers life_support gravity_generators sensors shield_generators shield_emitters` | |
 

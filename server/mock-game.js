@@ -388,7 +388,8 @@ export function startMockSession({ intervalMs = 2000, onChange = () => {} } = {}
         missionId: 'demo', title: T('Elimination: Pirate Cell near Clio', 'Élimination : cellule pirate près de Clio'), state: 'active',
         objective: T('Neutralize Hostile Targets (3/5)', 'Neutraliser les cibles hostiles (3/5)'), acceptedAt: iso(18 * 60e3), endedAt: null, progress: { done: 2, total: 4 },
       },
-      missions: { completed: 3, failed: 1, ended: [] },
+      playtime: { total: 1284.6 * 3600e3, today: 2.2 * 3600e3, week: 14.5 * 3600e3, current: 52 * 60e3, count: 612, since: '2025-01-11T10:59:22.400Z' },
+      missions: { completed: 3, failed: 1, ended: [], done: [] },
       gear: Object.fromEntries([
         ['weapon_attach_hand_right', T('Energy Rifle (Klaus & Werner)', 'Fusil énergétique (Klaus & Werner)')], ['wep_stocked_2', T('Ballistic Sniper Rifle (Gemini)', 'Sniper balistique (Gemini)')],
         ['wep_sidearm', T('Medical Gun (CureLife)', 'Pistolet médical (CureLife)')], ['utility_attach_1', T('Multi-Tool (Greycat)', 'Multi-outil (Greycat)')],
@@ -446,6 +447,12 @@ export function startMockSession({ intervalMs = 2000, onChange = () => {} } = {}
     if (ticks % 20 < 4) { // ~8 s « sous le feu » toutes les ~40 s
       const a = state.combat.attacker;
       state.combat = { ...state.combat, attacker: { ...a, at: state.logUpdatedAt, hits: a.hits + 1 } };
+    }
+    if (ticks % 30 === 10) { // contrat réussi (popup) et vaisseau détruit
+      const title = state.contract.title;
+      state.missions = { ...state.missions, completed: state.missions.completed + 1, done: [...state.missions.done, { id: `demo-${ticks}`, title, at: state.logUpdatedAt }].slice(-5) };
+      state.combat = { ...state.combat, shipKills: state.combat.shipKills + 1, lastKill: { ...state.combat.lastKill, at: state.logUpdatedAt } };
+      state.events = [...state.events, ev(T(`Contract Complete: ${title}`, `Contrat terminé : ${title}`), 'ok', 'data')].slice(-40);
     }
     if (++ticks % 12 === 0) { // ~25 s
       const [text, level, icon] = MOCK_EVENTS[Math.floor(Math.random() * MOCK_EVENTS.length)];

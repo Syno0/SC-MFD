@@ -3,9 +3,10 @@
 //
 //   npm run app            → démarre le bridge si besoin, puis la fenêtre MFD sur l'écran tactile
 //   npm run app -- --mock  → idem avec le faux jeu
+//   --window / --web       → fenêtre MFD, ou pont seul et navigateur (sans option : choix gardé, sinon demandé au lancement)
 //   npm run dist           → fabrique l'installeur Windows (dist/)
 //   MFD_DISPLAY=1          → forcer l'écran (index affiché dans la console au démarrage)
-const { app, BrowserWindow, screen, ipcMain, Tray, Menu, nativeImage, clipboard } = require('electron');
+const { app, BrowserWindow, screen, ipcMain, Tray, Menu, nativeImage, clipboard, dialog, shell } = require('electron');
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 const http = require('node:http');
@@ -18,7 +19,50 @@ let lang = 'en'; // langue de la page (Paramètres), pour le menu de l'icône ; 
 const T = (en, fr) => (lang === 'fr' ? fr : en);
 let win = null, tray = null, bridge = null;
 
-if (!app.requestSingleInstanceLock()) app.quit();
+const first = app.requestSingleInstanceLock();
+if (!first) app.quit();
+
+// ---------------------------------------------------------------- mode : fenêtre MFD, ou « navigateur seul » (pont + icône)
+let webOnly = false;
+const modeArg = (argv) => (argv.includes('--web') ? 'web' : argv.includes('--window') ? 'window' : null);
+const startFile = () => path.join(app.getPath('userData'), 'mfd-start');
+/** Mode gardé pour les prochains lancements : 'window', 'web', ou null = demander. */
+function savedStart() {
+  try { const m = fs.readFileSync(startFile(), 'utf8').trim(); return m === 'web' || m === 'window' ? m : null; } catch { return null; }
+}
+function saveStart(m) {
+  try { fs.writeFileSync(startFile(), m ?? 'ask'); } catch (e) { console.log(`[mfd] startup choice not saved: ${e.message}`); }
+  trayMenu();
+}
+/** 'window', 'web', ou null si la question est fermée sans réponse. */
+async function startMode() {
+  const known = modeArg(process.argv) ?? savedStart();
+  if (known) return known;
+  const { response, checkboxChecked } = await dialog.showMessageBox({
+    type: 'question', title: 'SC MFD', icon: path.join(__dirname, 'icon.png'), noLink: true, defaultId: 0, cancelId: 2,
+    message: T('How do you want to use SC MFD?', 'Comment veux-tu utiliser SC MFD ?'),
+    detail: T('MFD window: shown on your touchscreen or second display, without taking focus from the game.\n\nBrowser only: no window, the MFD opens in your web browser. SC MFD stays in the notification area.',
+      'Fenêtre MFD : affichée sur ton écran tactile ou secondaire, sans retirer le focus au jeu.\n\nNavigateur seul : pas de fenêtre, le MFD s\'ouvre dans ton navigateur. SC MFD reste dans la zone de notification.'),
+    buttons: [T('MFD window', 'Fenêtre MFD'), T('Browser only', 'Navigateur seul'), T('Quit', 'Quitter')],
+    checkboxLabel: T('Remember my choice (can be changed from the tray icon)', 'Retenir mon choix (modifiable depuis l\'icône de notification)'),
+  });
+  const m = ['window', 'web'][response] ?? null;
+  if (m && checkboxChecked) saveStart(m);
+  return m;
+}
+const openBrowser = () => shell.openExternal(PAGE).catch((e) => console.log(`[mfd] browser not opened: ${e.message}`));
+/** Passe d'un mode à l'autre sans relancer l'appli ni le pont. */
+function useMode(m) {
+  webOnly = m === 'web';
+  if (webOnly) { win?.destroy(); openBrowser(); } else if (!win) createWindow();
+  trayMenu();
+}
+// exe relancé alors que l'appli tourne déjà : en mode navigateur, rouvre la page
+app.on('second-instance', (_e, argv) => {
+  if (!tray) return; // encore au démarrage
+  const m = modeArg(argv);
+  if (m && (m === 'web') !== webOnly) useMode(m); else if (webOnly) openBrowser();
+});
 
 // ---------------------------------------------------------------- bridge
 // Statut du pont, ou null s'il ne répond pas.
@@ -77,6 +121,7 @@ function chooseDisplay(id) {
   const hit = displays().find((x) => x.d.id === id);
   if (!hit || !win) return false;
   chosen = refOf(hit.d);
+  if (mode.windowed) { mode.bounds = centered(hit.d, mode.bounds); saveMode(); }
   try { fs.writeFileSync(choiceFile(), JSON.stringify(chosen)); } catch (e) { console.log(`[mfd] display choice not saved: ${e.message}`); }
   placeWindow();
   return true;
@@ -113,7 +158,74 @@ function pickDisplay() {
     ?? all[0];
 }
 
+// ---- mode fenêtré : taille, position et « toujours au premier plan » gardés d'un lancement à l'autre
+const MIN_W = 640, MIN_H = 400;
+let mode = { windowed: false, onTop: false, bounds: null };
+const modeFile = () => path.join(app.getPath('userData'), 'mfd-window.json');
+const isRect = (b) => !!b && ['x', 'y', 'width', 'height'].every((k) => Number.isFinite(b[k]));
+function loadMode() {
+  try {
+    const m = JSON.parse(fs.readFileSync(modeFile(), 'utf8'));
+    mode = { windowed: !!m.windowed, onTop: !!m.onTop, bounds: isRect(m.bounds) ? m.bounds : null };
+  } catch { /* jamais réglé */ }
+}
+function saveMode() {
+  try { fs.writeFileSync(modeFile(), JSON.stringify(mode)); } catch (e) { console.log(`[mfd] window settings not saved: ${e.message}`); }
+}
+/** L'en-tête (qui sert à déplacer la fenêtre) doit rester attrapable sur un écran branché. */
+function reachable(b) {
+  return screen.getAllDisplays().some(({ workArea: a }) => Math.min(b.x + b.width, a.x + a.width) - Math.max(b.x, a.x) >= 120
+    && b.y >= a.y - 10 && b.y <= a.y + a.height - 40);
+}
+/** Fenêtre centrée sur un écran, réduite si elle n'y tient pas. */
+function centered(d, size) {
+  const a = d.workArea, width = Math.round(Math.min(size?.width ?? a.width * 0.6, a.width)), height = Math.round(Math.min(size?.height ?? a.height * 0.6, a.height));
+  return { x: Math.round(a.x + (a.width - width) / 2), y: Math.round(a.y + (a.height - height) / 2), width: Math.max(width, MIN_W), height: Math.max(height, MIN_H) };
+}
+const windowState = () => ({ windowed: mode.windowed, onTop: mode.onTop });
+function setMode(next) {
+  if (!win) return windowState();
+  if (typeof next?.windowed === 'boolean') mode.windowed = next.windowed;
+  if (typeof next?.onTop === 'boolean') mode.onTop = next.onTop;
+  placeWindow();
+  saveMode();
+  trayMenu();
+  win.webContents.send('mfd:window', windowState());
+  win.webContents.send('mfd:displays', displayList());
+  return windowState();
+}
+// Déplacement / redimensionnement gérés par la page (doigt ou souris) : ceux de Windows supposent une fenêtre activable.
+let grab = null;
+function dragWindow({ phase, edge = '', dx = 0, dy = 0 } = {}) {
+  if (!win || !mode.windowed) return;
+  if (phase === 'start') { grab = mode.bounds ?? win.getBounds(); return; } // pas getBounds() : l'arrondi d'échelle ajoute 1 px à chaque fois
+  if (!grab || !Number.isFinite(dx) || !Number.isFinite(dy)) return;
+  const b = { ...grab };
+  const side = (s) => edge !== 'move' && edge.includes(s);
+  if (edge === 'move') { b.x += dx; b.y += dy; }
+  if (side('e')) b.width = Math.max(MIN_W, grab.width + dx);
+  if (side('s')) b.height = Math.max(MIN_H, grab.height + dy);
+  if (side('w')) { b.width = Math.max(MIN_W, grab.width - dx); b.x = grab.x + grab.width - b.width; }
+  if (side('n')) { b.height = Math.max(MIN_H, grab.height - dy); b.y = grab.y + grab.height - b.height; }
+  for (const k of Object.keys(b)) b[k] = Math.round(b[k]);
+  win.setBounds(b);
+  if (phase !== 'end') return;
+  grab = null;
+  mode.bounds = reachable(b) ? b : centered(screen.getDisplayMatching(b), b);
+  win.setBounds(mode.bounds);
+  current = refOf(screen.getDisplayMatching(mode.bounds));
+  saveMode();
+}
+
 function placeWindow() {
+  win.setAlwaysOnTop(mode.windowed && mode.onTop, 'screen-saver'); // en plein écran, jamais par-dessus le jeu
+  if (mode.windowed) {
+    if (!mode.bounds || !reachable(mode.bounds)) mode.bounds = centered(pickDisplay().d, mode.bounds);
+    win.setBounds(mode.bounds);
+    if (!sameBounds(win.getBounds(), mode.bounds)) win.setBounds(mode.bounds);
+    current = refOf(screen.getDisplayMatching(mode.bounds));
+    return;
+  }
   const { d, i } = pickDisplay();
   current = refOf(d);
   console.log(`[mfd] window on display ${i} (${d.size.width}×${d.size.height})`);
@@ -162,23 +274,37 @@ function setLang(l) {
   trayMenu();
 }
 
-function createTray() {
+function loadLang() {
   try { if (fs.readFileSync(langFile(), 'utf8') === 'fr') lang = 'fr'; } catch { /* anglais */ }
+}
+
+function createTray() {
   tray = new Tray(trayIcon());
   tray.setToolTip('SC MFD');
+  tray.on('double-click', () => { if (webOnly) openBrowser(); });
   trayMenu();
 }
 
 function trayMenu() {
   if (!tray) return;
-  tray.setContextMenu(Menu.buildFromTemplate([
+  const start = savedStart();
+  const startMenu = { label: T('At startup', 'Au lancement'), submenu: [[null, T('Ask', 'Demander')], ['window', T('MFD window', 'Fenêtre MFD')], ['web', T('Browser only', 'Navigateur seul')]]
+    .map(([m, label]) => ({ label, type: 'radio', checked: m === start, click: () => saveStart(m) })) };
+  const restart = { label: T('Restart bridge', 'Redémarrer le pont'), click: () => http.request(`http://127.0.0.1:${PORT}/api/restart`, { method: 'POST' }).on('error', () => {}).end() };
+  const quit = { label: T('Quit', 'Quitter'), click: () => app.quit() };
+  tray.setContextMenu(Menu.buildFromTemplate(webOnly ? [
+    { label: T('Open in browser', 'Ouvrir dans le navigateur'), click: openBrowser },
+    { label: T('Switch to the MFD window', 'Passer à la fenêtre MFD'), click: () => useMode('window') },
+    startMenu, restart, { type: 'separator' }, quit,
+  ] : [
     { label: T('Reload page', 'Recharger la page'), click: () => win?.reload() },
-    { label: T('Restart bridge', 'Redémarrer le pont'), click: () => http.request(`http://127.0.0.1:${PORT}/api/restart`, { method: 'POST' }).on('error', () => {}).end() },
+    restart,
     { label: T('Restart app', 'Redémarrer l\'appli'), click: () => restartApp(false) },
+    { label: T('Windowed mode', 'Mode fenêtré'), type: 'checkbox', checked: mode.windowed, click: () => setMode({ windowed: !mode.windowed }) },
     { label: T('Next display', 'Écran suivant'), click: nextDisplay },
     { label: T('Developer tools', 'Outils de développement'), click: () => win?.webContents.openDevTools({ mode: 'detach' }) },
-    { type: 'separator' },
-    { label: T('Quit', 'Quitter'), click: () => app.quit() },
+    { label: T('Switch to browser only', 'Passer au navigateur seul'), click: () => useMode('web') },
+    startMenu, { type: 'separator' }, quit,
   ]));
 }
 
@@ -188,6 +314,9 @@ ipcMain.on('mfd:next-display', nextDisplay);
 ipcMain.on('mfd:lang', (_e, l) => setLang(l));
 ipcMain.handle('mfd:list-displays', () => displayList());
 ipcMain.handle('mfd:choose-display', (_e, id) => chooseDisplay(id));
+ipcMain.handle('mfd:window-state', () => windowState());
+ipcMain.handle('mfd:set-window', (_e, next) => setMode(next));
+ipcMain.on('mfd:drag-window', (_e, d) => dragWindow(d));
 ipcMain.on('mfd:restart', (_e, { withBridge } = {}) => restartApp(withBridge));
 ipcMain.handle('mfd:read-clipboard', () => clipboard.readText());
 
@@ -211,6 +340,8 @@ async function restartApp(withBridge) {
   // Pas d'app.relaunch() : sous Windows app.exit() peut rester bloqué en natif, et le relanceur d'Electron attend alors
   // la mort de ce processus indéfiniment. Un lanceur détaché (Electron en mode Node) attend la fin de cette appli, la
   // tue si elle traîne plus de 3 s, puis démarre la nouvelle.
+  // le mode en cours est repris tel quel : pas de nouvelle question
+  const args = process.argv.slice(app.isPackaged ? 1 : 2).filter((a) => a !== '--web' && a !== '--window').concat('--window');
   const script = `
     const { spawn } = require('node:child_process');
     const [pid, exe, ...args] = JSON.parse(process.env.MFD_RELAUNCH);
@@ -225,7 +356,7 @@ async function restartApp(withBridge) {
   spawn(process.execPath, ['-e', script], {
     detached: true, stdio: 'ignore', windowsHide: true,
     env: { ...process.env, ELECTRON_RUN_AS_NODE: '1',
-      MFD_RELAUNCH: JSON.stringify([process.pid, process.execPath, ...(app.isPackaged ? process.argv.slice(1) : [path.join(__dirname, 'main.cjs'), ...process.argv.slice(2)])]) },
+      MFD_RELAUNCH: JSON.stringify([process.pid, process.execPath, ...(app.isPackaged ? [] : [path.join(__dirname, 'main.cjs')]), ...args]) },
   }).unref();
   try { tray?.destroy(); tray = null; } catch { /* déjà détruite */ }
   try { win?.destroy(); } catch { /* déjà fermée */ }
@@ -234,14 +365,24 @@ async function restartApp(withBridge) {
 }
 
 app.whenReady().then(async () => {
+  if (!first) return;
+  loadLang();
+  const m = await startMode();
+  if (!m) return app.quit();
+  webOnly = m === 'web';
   await ensureBridge();
   loadChoice();
-  createWindow();
+  loadMode();
+  if (!webOnly) createWindow();
   createTray();
+  if (webOnly) {
+    openBrowser();
+    tray.displayBalloon({ iconType: 'info', title: 'SC MFD', content: T('Running in the background. Use this icon to reopen the page or quit.', 'Actif en arrière-plan. Cette icône permet de rouvrir la page ou de quitter.') });
+  }
   for (const ev of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(ev, onDisplaysChanged);
 });
 
-app.on('window-all-closed', () => app.quit());
+app.on('window-all-closed', () => { if (!webOnly && tray) app.quit(); }); // sans icône : la question du lancement vient de se fermer
 app.on('before-quit', () => { if (bridge) bridge.kill(); });
 // Un pont relancé depuis les Paramètres est détaché : l'appli installée l'arrête aussi, sinon il resterait en arrière-plan.
 let stopped = false;

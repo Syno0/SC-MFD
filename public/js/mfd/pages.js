@@ -15,9 +15,9 @@ export const PAGES = [
     widgets: ['conditions', 'journal', 'health', 'heart', 'bodytemp', 'body', 'hydration', 'nutrition', 'intox',
       'oxygen', 'locomotion', 'gravity', 'atmosphere', 'pressure', 'exttemp', 'radiation', 'crew', 'uec', 'session', 'zone', 'contract', 'nav', 'injuries', 'gear', 'party', 'crimestat', 'purchases', 'combatlog'],
     layout: [
-      { type: 'conditions', x: 0, y: 0, w: 6, h: 4 },
-      { type: 'injuries', x: 0, y: 4, w: 6, h: 3 },
-      { type: 'journal', x: 0, y: 7, w: 6, h: 5 },
+      { type: 'conditions', x: 0, y: 0, w: 6, h: 3 },
+      { type: 'injuries', x: 0, y: 3, w: 6, h: 3 },
+      { type: 'journal', x: 0, y: 6, w: 6, h: 6 },
       { type: 'health', x: 6, y: 0, w: 2, h: 4 },
       { type: 'heart', x: 6, y: 4, w: 2, h: 4 },
       { type: 'bodytemp', x: 6, y: 8, w: 2, h: 4 },
@@ -89,15 +89,16 @@ export const PAGES = [
     // Infos lues dans Game.log par le pont (shard, serveur, build) : s'affichent même sans télémétrie.
     id: 'session', label: 'Session', icon: 'data', cols: 20, rows: 12,
     scope: [],
-    widgets: ['session', 'zone', 'contract', 'nav', 'journal', 'combatlog', 'purchases', 'injuries', 'gear', 'party', 'crimestat', 'perf', 'uec', 'crew', 'vname'],
+    widgets: ['session', 'zone', 'contract', 'nav', 'journal', 'combatlog', 'purchases', 'injuries', 'gear', 'party', 'crimestat', 'perf', 'playtime', 'uec', 'crew', 'vname'],
     layout: [
       { type: 'session', x: 0, y: 0, w: 7, h: 8 },
       { type: 'purchases', x: 0, y: 8, w: 7, h: 4 },
       { type: 'zone', x: 7, y: 0, w: 6, h: 3 },
       { type: 'nav', x: 7, y: 3, w: 6, h: 4 },
       { type: 'contract', x: 7, y: 7, w: 6, h: 5 },
-      { type: 'journal', x: 13, y: 0, w: 7, h: 7 },
-      { type: 'combatlog', x: 13, y: 7, w: 7, h: 5 },
+      { type: 'journal', x: 13, y: 0, w: 7, h: 6 },
+      { type: 'combatlog', x: 13, y: 6, w: 7, h: 4 },
+      { type: 'playtime', x: 13, y: 10, w: 7, h: 2 },
     ],
   },
   {

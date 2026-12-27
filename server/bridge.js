@@ -30,6 +30,7 @@ import { WebSocketServer } from 'ws';
 import { GameTelemetryService, getSchema } from './proto.js';
 import { startMockGame, startMockSession } from './mock-game.js';
 import { startGameLogWatcher } from './gamelog.js';
+import { createPlaytime } from './playtime.js';
 import { createPassphraseSource } from './passphrase.js';
 import { createHoloStore, HOLO_DIR } from './holo.js';
 import { T, langOf, localize } from './i18n.js';
@@ -276,11 +277,11 @@ function setPassphrase(p) {
 }
 
 // ---- Game.log : session (build, shard, serveur) ------------------------------------------------
-let gamelog = null;
-const sessionPayload = () => ({
-  enabled: !!gamelog,
-  ...(gamelog?.get() ?? { file: null }),
-});
+let gamelog = null, playtime = null;
+const sessionPayload = () => {
+  const s = gamelog?.get() ?? { file: null };
+  return { enabled: !!gamelog, ...s, ...(playtime ? { playtime: playtime.get(s.gameStartedAt) } : {}) };
+};
 
 function startGameLog() {
   if (cfg.mock && !flag('real-gamelog')) {
@@ -288,9 +289,11 @@ function startGameLog() {
     return log('[gamelog] simulated session (--mock)');
   }
   const dirs = GAME_DIRS();
+  const send = () => broadcast({ type: 'session', data: sessionPayload() });
+  playtime = createPlaytime({ dirs, log, onChange: send });
   gamelog = startGameLogWatcher({
     dirs, log,
-    onChange: () => broadcast({ type: 'session', data: sessionPayload() }),
+    onChange: (s) => { playtime.touch(s?.gameStartedAt, s?.logUpdatedAt); send(); },
   });
 }
 

@@ -43,10 +43,10 @@ Windows may show **"Windows protected your PC"** because the exe is not signed (
 Each exe is built by [GitHub Actions](.github/workflows/release.yml) from the public source code, not on my PC. To check that your download is the published file, compare its fingerprint with `SHA256SUMS.txt` in the release:
 
 ```powershell
-Get-FileHash .\SC-MFD-Setup-0.2.1.exe
+Get-FileHash .\SC-MFD-Setup-0.3.0.exe
 ```
 
-To update, download and run the new installer: your settings are kept. To remove the app, use Windows Settings > Apps. Downloaded models and settings stay in `%APPDATA%\SC MFD`, which you can delete.
+To update, download and run the new installer: your settings are kept. To remove the app, use Windows Settings > Apps. Downloaded models and settings stay in `%APPDATA%\sc-mfd`, which you can delete.
 
 ### Option 2: from source
 
@@ -69,6 +69,7 @@ You can also build the installer yourself with `npm run dist`; it ends up in `di
 |---|---|
 | The telemetry service provided by CIG in the game | Everything shown about your character and ship |
 | `Game.log` | What telemetry does not provide: server, purchases, combat log… |
+| The game's old logs (`logbackups`), first and last lines only | Your total play time. Start and end times are kept in `playtime.json`, in `%APPDATA%\sc-mfd` on your PC |
 | `USER.cfg` and the game profile (`attributes.xml`) | Only to find the telemetry passphrase, which is only sent to the game on your PC |
 
 It does not read the game's memory or modify its files. Buttons go through the game's official telemetry actions.
@@ -109,7 +110,7 @@ flowchart LR
 
 ### Flight
 
-Speed, heading, altitude, fuel, boost, G-force, landing gear and quantum navigation, around a 3D hologram of the ship you are flying. The hologram follows the landing gear and changes color with hull damage. Models are downloaded on first use, then kept in a local cache and updated automatically.
+Speed, heading, altitude, fuel, boost, G-force, landing gear and quantum navigation, around a 3D hologram of the ship you are flying. The hologram follows the landing gear and changes color with hull damage. Each shield face is drawn around the ship and shrinks as it loses strength. Let the hologram spin, or pick a fixed view. Models are downloaded on first use, then kept in a local cache and updated automatically.
 
 In ground vehicles, for which the game sends very little telemetry, the page switches to a panel with the vehicle's hologram and its main controls.
 
@@ -133,7 +134,7 @@ Weapon status, countermeasures, targeting settings, shields, hull and missile al
 
 ### Session
 
-Server and shard, current location and jurisdiction, tracked contract, purchases, combat log and event journal. Telemetry comes first; `Game.log` is only read for what telemetry does not provide.
+Server and shard, current location and jurisdiction, tracked contract, purchases, combat log, event journal and total play time, which is kept across app and game updates. Telemetry comes first; `Game.log` is only read for what telemetry does not provide.
 
 ![Session page](docs/images/session.webp)
 
@@ -145,13 +146,14 @@ Tap the pencil to move, resize, hide or add widgets on any page. Any telemetry v
 
 ### Language
 
-English is the default. For French, tap the pencil, then **System**, and choose **Français** under **Language**. Each browser or app remembers its own choice.
+English is the default. For French, tap the pencil, then **Settings**, and choose **Français** under **Language**. Each browser or app remembers its own choice.
 
 ### And also
 
 - Automatic page switching when you sit down or stand up
 - Red screen edges when you or your ship take damage, and a quantum travel effect with the time remaining
-- Screen picker in the desktop app, which remembers your choice
+- A green popup when you complete a contract
+- Screen picker and windowed mode in the desktop app, which remembers your choice
 
 ![Screen picker](docs/images/screens.webp)
 
@@ -173,7 +175,9 @@ npm run app
 
 The MFD opens full screen on your touchscreen or secondary display. Touching it **does not take focus away from the game**, which a regular browser window cannot do.
 
-The app starts the bridge if it is not already running. Use the screen button at the top right to move the MFD to another display, and the red button next to it to quit. The tray icon lets you reload, restart or quit.
+The app starts the bridge if it is not already running. Use the screen button at the top right to move the MFD to another display, or to switch to a movable, resizable window (optionally always on top), and the red button next to it to quit. The tray icon lets you reload, restart or quit.
+
+When you start the installed app, it asks whether you want the **MFD window** or the **browser only**. In browser mode there is no window: the app starts the bridge, opens the MFD in your browser and stays in the tray, where you can reopen the page, switch modes, change the startup choice or quit. A shortcut can skip the question with `--window` or `--web`.
 
 ### Web mode
 

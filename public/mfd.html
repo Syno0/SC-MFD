@@ -20,7 +20,7 @@
     <div class="edit-tools">
       <button class="btn" id="add-btn" type="button"><span data-fr="Ajouter">Add</span></button>
       <button class="btn" id="reset-btn" type="button"><span data-fr="Réinitialiser">Reset</span></button>
-      <button class="btn" id="restart-btn" type="button"><span data-fr="Système">System</span></button>
+      <button class="btn" id="restart-btn" type="button"><span data-fr="Paramètres">Settings</span></button>
       <button class="btn primary" id="done-btn" type="button"><span data-fr="Terminé">Done</span></button>
     </div>
     <button class="btn icon-btn" id="edit-btn" type="button" aria-label="Customize" data-fr-aria-label="Personnaliser"></button>
@@ -31,12 +31,8 @@
 
   <main id="pages"></main>
 
-  <!-- Paramètres (bouton Système du mode Personnaliser) : page plein écran sous l'en-tête -->
-  <section class="settings" id="restart-menu" hidden>
-    <header class="set-head">
-      <h2 data-fr="Paramètres">Settings</h2>
-      <button class="btn icon-btn" id="settings-close" type="button" aria-label="Close" data-fr-aria-label="Fermer"></button>
-    </header>
+  <!-- Paramètres (bouton Paramètres du mode Personnaliser) : page plein écran sous l'en-tête -->
+  <section class="settings" id="restart-menu" aria-label="Settings" data-fr-aria-label="Paramètres" hidden>
     <div class="set-grid">
       <div class="set-col">
       <div class="set-card" id="language">
@@ -48,13 +44,6 @@
         <button type="button" class="menu-toggle" data-as-toggle data-fr="Changement auto d'onglet">Switch tabs automatically<small data-fr="bascule quand on s'assoit / se lève">when you sit down / stand up</small><i></i></button>
         <div class="as-row"><span data-fr="À pied">On Foot</span><div class="as-chips" data-as="foot"></div></div>
         <div class="as-row"><span data-fr="Assis">Seated</span><div class="as-chips" data-as="seat"></div></div>
-      </div>
-      <div class="set-card" data-desk-only>
-        <h3 data-fr="Application">App</h3>
-        <button type="button" data-restart="app" data-fr="Redémarrer l'appli">Restart the app<small data-fr="recharge la fenêtre MFD">reloads the MFD window</small></button>
-        <button type="button" data-restart="both" data-fr="Redémarrer le pont et l'appli">Restart the bridge and the app</button>
-        <button type="button" data-desk="screens" data-fr="Changer d'écran">Change display<small data-fr="choisir l'écran qui affiche le MFD">choose where the MFD is shown</small></button>
-        <button type="button" data-desk="quit" class="danger" data-fr="Quitter l'appli">Quit the app</button>
       </div>
       </div>
       <div class="set-col">
@@ -72,6 +61,13 @@
         </div>
         <button type="button" data-restart="bridge" data-fr="Redémarrer le pont">Restart the bridge<small data-fr="reconnexion au jeu, relecture de Game.log">reconnects to the game, reads Game.log again</small></button>
       </div>
+      </div>
+      <div class="set-card set-wide" data-desk-only>
+        <h3 data-fr="Application">App</h3>
+        <button type="button" data-restart="app" data-fr="Redémarrer l'appli">Restart the app<small data-fr="recharge la fenêtre MFD">reloads the MFD window</small></button>
+        <button type="button" data-restart="both" data-fr="Redémarrer le pont et l'appli">Restart the bridge and the app</button>
+        <button type="button" data-desk="screens" data-fr="Changer d'écran">Change display<small data-fr="choisir l'écran qui affiche le MFD">choose where the MFD is shown</small></button>
+        <button type="button" data-desk="quit" class="danger" data-fr="Quitter l'appli">Quit the app</button>
       </div>
     </div>
   </section>
@@ -91,6 +87,10 @@
       <div class="scr-map" id="scr-map"></div>
       <div class="scr-list" id="scr-list"></div>
       <p class="scr-note" id="scr-note"></p>
+      <div class="scr-opts" id="scr-opts" hidden>
+        <button type="button" class="menu-toggle" data-win="windowed" data-fr="Mode fenêtré">Windowed mode<small data-fr="glisser l'en-tête pour déplacer, les bords pour redimensionner">drag the header to move, the edges to resize</small><i></i></button>
+        <button type="button" class="menu-toggle" data-win="onTop" data-fr="Toujours au premier plan">Always on top<small data-fr="en mode fenêtré ; le jeu doit être en fenêtré sans bordure">in windowed mode; the game must run in borderless window</small><i></i></button>
+      </div>
     </div>
   </div>
 

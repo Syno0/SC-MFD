@@ -118,7 +118,8 @@ export const Journal = {
     if (!a) return;
     const cur = {
       loco: a.state?.locomotion, air: a.environment?.breathable_atmosphere,
-      conds: new Map(computeConditions(f).filter((c) => c.level !== 'info').map((c) => [c.id, c])),
+      // tachycardie : trop fréquente (course, combat) → visible dans « Conditions et effets », pas dans le Journal
+      conds: new Map(computeConditions(f).filter((c) => c.level !== 'info' && c.id !== 'tachy').map((c) => [c.id, c])),
     };
     const p = this._prev;
     if (p) {
@@ -657,18 +658,17 @@ export const WIDGETS = {
   combatlog: fromSession({
     title: T('Combat Log', 'Bilan de combat'), icon: 'crosshair', size: [6, 4], min: [4, 3], tick: 2000,
     html: `<div class="tile info-tile"><div class="tile-label">${T('Combat Log', 'Bilan de combat')} <span class="chip" data-st>Session</span></div>
-      <div class="stat3">${[['ships', T('Ships destroyed', 'Vaisseaux détruits')], ['kills', T('Kills', 'Personnages tués')], ['deaths', T('Deaths', 'Morts')]]
+      <div class="stat3 two">${[['ships', T('Ships destroyed', 'Vaisseaux détruits')], ['deaths', T('Deaths', 'Morts')]]
         .map(([k, l]) => `<div data-k="${k}"><b>0</b><small>${l}</small></div>`).join('')}</div>
       <div class="info-sub" data-last></div><div class="info-foot" data-att></div></div>`,
     setup(el) {
-      const num3 = Object.fromEntries(['ships', 'kills', 'deaths'].map((k) => [k, el.querySelector(`[data-k="${k}"]`)]));
+      const num3 = Object.fromEntries(['ships', 'deaths'].map((k) => [k, el.querySelector(`[data-k="${k}"]`)]));
       const st = el.querySelector('[data-st]'), last = el.querySelector('[data-last]'), att = el.querySelector('[data-att]');
       return (s) => {
         const c = s?.combat;
         if (!c) { setText(last, T('Waiting for Game.log', 'En attente du Game.log')); setText(att, ''); return setLevel(el, 'off'); }
         const put = (k, v, level) => { setText(num3[k].querySelector('b'), String(v)); setLevel(num3[k], level); };
         put('ships', c.shipKills ?? 0, c.shipKills ? 'ok' : 'off');
-        put('kills', c.kills ?? 0, c.kills ? 'ok' : 'off');
         put('deaths', c.deaths ?? 0, c.deaths ? 'crit' : 'off');
         const k = c.lastKill, d = c.lastDeath;
         const lastK = k ? `${T('Last kill: ', 'Dernière victime : ')}${k.victim}${k.ship ? ' · ' + k.ship : ''}${k.weapon ? ' · ' + k.weapon : ''} (${hhmmOf(k.at)})` : '';
@@ -679,6 +679,24 @@ export const WIDGETS = {
         setLevel(att, hot ? 'crit' : 'off');
         setText(st, hot ? T('Under fire', 'Sous le feu') : 'Session'); setLevel(st, hot ? 'crit' : 'off');
         setLevel(el, hot ? 'crit' : c.shipKills || c.kills || c.deaths ? 'info' : 'off');
+      };
+    },
+  }),
+
+  // ---- temps de jeu (jeu ouvert), gardé par le pont dans playtime.json
+  playtime: fromSession({
+    title: T('Play Time', 'Temps de jeu'), icon: 'clock', size: [5, 2], min: [4, 2],
+    html: `<div class="tile tile-row"><div class="row-icon">${icon('clock')}</div>
+      <div class="row-text"><div class="tile-label">${T('Play Time', 'Temps de jeu')}</div><div class="tile-value"><b data-v>—</b></div><div class="tile-sub" data-s></div></div></div>`,
+    setup(el) {
+      const v = el.querySelector('[data-v]'), sub = el.querySelector('[data-s]');
+      const dur = (ms) => { const m = Math.floor(ms / 60e3), h = Math.floor(m / 60); return h ? `${h.toLocaleString(LOCALE)} h ${String(m % 60).padStart(2, '0')}` : `${m} min`; };
+      return (s) => {
+        const p = s?.playtime;
+        setText(v, p ? dur(p.total) : '—');
+        setText(sub, p ? T(`Today ${dur(p.today)} · 7 days ${dur(p.week)}`, `Aujourd'hui ${dur(p.today)} · 7 jours ${dur(p.week)}`) : '');
+        if (p?.since) el.title = T(`${p.count} sessions since `, `${p.count} parties depuis le `) + new Date(p.since).toLocaleDateString(LOCALE);
+        setLevel(el, p ? 'info' : 'off');
       };
     },
   }),
