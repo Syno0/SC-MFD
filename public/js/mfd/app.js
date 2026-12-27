@@ -390,13 +390,15 @@ $('#fs-btn').addEventListener('click', () => {
 });
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 
-for (const [sel, ic] of [['#edit-btn', 'edit'], ['#fs-btn', 'fullscreen'], ['#add-btn', 'plus'], ['#reset-btn', 'reset'], ['#restart-btn', 'gear'], ['#done-btn', 'check'], ['#drawer-close', 'close'], ['#settings-close', 'close'], ['#screen-btn', 'screens'], ['#screen-close', 'close'], ['#new-vars', 'spark']]) {
+for (const [sel, ic] of [['#edit-btn', 'edit'], ['#fs-btn', 'fullscreen'], ['#add-btn', 'plus'], ['#reset-btn', 'reset'], ['#restart-btn', 'gear'], ['#done-btn', 'check'], ['#drawer-close', 'close'], ['#settings-close', 'close'], ['#screen-btn', 'screens'], ['#quit-btn', 'close'], ['#screen-close', 'close'], ['#new-vars', 'spark']]) {
   $(sel).insertAdjacentHTML('afterbegin', icon(ic));
 }
 
 // application de bureau (fenêtre sans cadre ni focus) : ses commandes sont dans le menu Système du mode Personnaliser
 if (window.mfdDesktop) {
   $('#fs-btn').hidden = true;
+  $('#quit-btn').hidden = false;
+  $('#quit-btn').addEventListener('click', () => window.mfdDesktop.quit());
 }
 
 // choix de l'écran : plan des écrans détectés (positions réelles) + liste ; se met à jour si on branche / débranche un écran

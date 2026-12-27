@@ -920,3 +920,7 @@ body.stale[data-page="session"] .w-content { opacity: 1; filter: none; }
 .lang-row { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
 .settings .lang-row button { align-items: center; justify-content: center; text-transform: none; }
 .settings .lang-row button.active { border-color: var(--cyan); background: rgba(79, 195, 255, .24); }
+
+/* quitter l'appli (bureau seulement) */
+.quit-btn { color: #fff; border-color: #ff5a66; background: linear-gradient(180deg, #d9303f, #9c1c29); }
+.quit-btn:active { background: #ff5a66; }
