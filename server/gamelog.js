@@ -4,7 +4,7 @@
 // hangar, morts, achats, butin, tram…).
 //
 // La télémétrie gRPC ne donne aucune info de session ; Game.log, si. Pour ne pas gêner le jeu :
-//   - un simple stat() toutes les `intervalMs` (5 s), aucune surveillance système de fichiers ;
+//   - un simple stat() toutes les `intervalMs` (2 s), aucune surveillance système de fichiers ;
 //   - seuls les octets ajoutés depuis la dernière lecture sont lus, par blocs de 256 Ko ;
 //   - le fichier est ouvert en lecture seule le temps de la lecture (Node partage lecture/écriture/suppression :
 //     le jeu peut continuer à écrire, renommer ou recréer le fichier) ;
@@ -604,7 +604,7 @@ export function parseLine(s, line) {
   return false;
 }
 
-export function startGameLogWatcher({ dirs, intervalMs = 5000, onChange = () => {}, log = () => {} }) {
+export function startGameLogWatcher({ dirs, intervalMs = 2000, onChange = () => {}, log = () => {} }) {
   const candidates = [...new Set(dirs.filter(Boolean))]
     .flatMap((d) => BRANCHES.map((b) => ({ file: path.join(d, b, 'Game.log'), branch: b })));
   let cur = null;           // {file, branch, offset, birth, rest}

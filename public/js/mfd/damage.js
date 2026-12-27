@@ -67,7 +67,7 @@ export function createDamageFx(sc) {
   let lastAttackAt = null, lastEventId = null, lastFile = null;
   function session(s) {
     if (!s) return;
-    const fresh = (iso) => iso && Date.now() - Date.parse(iso) < 9000; // Game.log lu toutes les 5 s + marge
+    const fresh = (iso) => iso && Date.now() - Date.parse(iso) < 9000; // Game.log lu toutes les 2 s + marge
     const att = s.combat?.attacker?.at ?? null;
     if (att && att !== lastAttackAt && fresh(att)) flash('hit', 0.45);
     lastAttackAt = att;

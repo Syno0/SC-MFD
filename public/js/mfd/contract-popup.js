@@ -1,4 +1,4 @@
-// Popup verte au centre de l'écran quand un contrat est réussi. Source : session.missions.done (Game.log, lu toutes les 5 s) ;
+// Popup verte au centre de l'écran quand un contrat est réussi. Source : session.missions.done (Game.log, lu toutes les 2 s) ;
 // la télémétrie ne signale pas la fin d'un contrat. Plusieurs contrats finis ensemble s'affichent l'un après l'autre.
 import { T } from '../i18n.js';
 import { icon } from './icons.js';

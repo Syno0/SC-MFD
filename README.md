@@ -43,7 +43,7 @@ Windows may show **"Windows protected your PC"** because the exe is not signed (
 Each exe is built by [GitHub Actions](.github/workflows/release.yml) from the public source code, not on my PC. To check that your download is the published file, compare its fingerprint with `SHA256SUMS.txt` in the release:
 
 ```powershell
-Get-FileHash .\SC-MFD-Setup-0.3.1.exe
+Get-FileHash .\SC-MFD-Setup-0.3.2.exe
 ```
 
 To update, download and run the new installer: your settings are kept. To remove the app, use Windows Settings > Apps. Downloaded models and settings stay in `%APPDATA%\sc-mfd`, which you can delete.
