@@ -4,6 +4,17 @@
 
 Changes since version 0.4.0. Installers are on the [releases page](https://github.com/Syno0/SC-MFD/releases).
 
+## 0.5.5 (2026-12-29)
+
+### Added
+- **Quantum Travel popup:** drag any corner to resize it. Its size is saved with its position.
+
+### Changed
+- New design for the Quantum Travel popup, with a route line showing your ship's progress, speed and remaining distance. Text scales with the popup, and the layout adapts to wide, tall and small shapes.
+
+### Fixed
+- Hydration and nutrition now match the percentage shown in game. They could read 1% too high.
+
 ## 0.5.4 (2026-12-29)
 
 ### Added

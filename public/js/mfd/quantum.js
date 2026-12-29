@@ -10,6 +10,7 @@
 
 import { T, LOCALE, PCT } from '../i18n.js';
 import { addJob, wake, onPotato, potato, smooth } from './motion.js';
+import { setText } from './format.js';
 
 const ENTER = 20000, LEAVE = 5000;   // m/s
 const C = 299792458;
@@ -27,25 +28,49 @@ export const QT = {
 const emit = () => { for (const fn of subs) fn(QT); };
 
 const median = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : null; };
-/** Bandeau déplaçable au doigt. Position gardée en fraction de la place libre (0 = bord gauche / haut, 1 = droite / bas) : toujours entier à
- *  l'écran, quelle que soit la taille de la fenêtre ou du bandeau. */
-const POS = 'mfd.qtpos';
+/** Bandeau déplaçable (n'importe où dessus) et redimensionnable (les 4 coins, le coin opposé reste fixe).
+ *  Position en fraction de la place libre (0 = bord gauche / haut, 1 = droite / bas), taille en rem (elle suit donc la taille de la fenêtre) :
+ *  toujours entier à l'écran. La présentation s'adapte à la forme en CSS (@container qt). */
+const POS = 'mfd.qtpos', MIN = [14, 5];
 function movable(el) {
-  const clamp01 = (v) => Math.min(1, Math.max(0, v));
-  const place = ({ x, y }) => { el.classList.add('placed'); el.style.setProperty('--bx', x); el.style.setProperty('--by', y); };
-  let pos = null, from = null;
-  try { const p = JSON.parse(localStorage.getItem(POS)); if (Number.isFinite(p?.x) && Number.isFinite(p?.y)) place(pos = { x: clamp01(p.x), y: clamp01(p.y) }); } catch { /* illisible : position d'origine */ }
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), num = Number.isFinite;
+  const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize);
+  let pos = {}, from = null;
+  const show = () => {
+    if (num(pos.x)) { el.classList.add('placed'); el.style.setProperty('--bx', pos.x); el.style.setProperty('--by', pos.y); }
+    if (num(pos.w)) { el.style.setProperty('--bw', `${pos.w}rem`); el.style.setProperty('--bh', `${pos.h}rem`); }
+  };
+  try {
+    const p = JSON.parse(localStorage.getItem(POS)) ?? {};
+    if (num(p.x) && num(p.y)) Object.assign(pos, { x: clamp(p.x, 0, 1), y: clamp(p.y, 0, 1) });
+    if (num(p.w) && num(p.h)) Object.assign(pos, { w: Math.max(MIN[0], p.w), h: Math.max(MIN[1], p.h) });
+    show();
+  } catch { /* illisible : position et taille d'origine */ }
+  /** Rectangle voulu, en pixels → position et taille enregistrables. */
+  const set = (l, t, w, h) => {
+    const free = [innerWidth - w, innerHeight - h];
+    pos.x = free[0] > 1 ? clamp(l / free[0], 0, 1) : 0;
+    pos.y = free[1] > 1 ? clamp(t / free[1], 0, 1) : 0;
+    show();
+  };
   el.addEventListener('pointerdown', (e) => {
     if (!e.isPrimary || e.button) return;
-    const r = el.getBoundingClientRect();
-    from = { dx: e.clientX - r.left, dy: e.clientY - r.top, x: e.clientX, y: e.clientY, moved: false };
+    const { left, top, right, bottom } = el.getBoundingClientRect();
+    from = { x: e.clientX, y: e.clientY, left, top, right, bottom, corner: e.target.closest('[data-corner]')?.dataset.corner ?? null, moved: false };
     el.setPointerCapture(e.pointerId);
   });
   el.addEventListener('pointermove', (e) => {
-    if (!from || (!from.moved && Math.hypot(e.clientX - from.x, e.clientY - from.y) < 8)) return; // simple appui : ne bouge pas
+    if (!from) return;
+    const dx = e.clientX - from.x, dy = e.clientY - from.y, c = from.corner;
+    if (!from.moved && Math.hypot(dx, dy) < 8) return; // simple appui : ne bouge pas
     from.moved = true;
     el.classList.add('drag');
-    place(pos = { x: clamp01((e.clientX - from.dx) / Math.max(1, innerWidth - el.offsetWidth)), y: clamp01((e.clientY - from.dy) / Math.max(1, innerHeight - el.offsetHeight)) });
+    if (!c) return set(from.left + dx, from.top + dy, from.right - from.left, from.bottom - from.top);
+    const u = rem(), west = c.includes('w'), north = c.includes('n');
+    const w = clamp(from.right - from.left + (west ? -dx : dx), MIN[0] * u, west ? from.right : innerWidth - from.left);
+    const h = clamp(from.bottom - from.top + (north ? -dy : dy), MIN[1] * u, north ? from.bottom : innerHeight - from.top);
+    pos.w = w / u; pos.h = h / u;
+    set(west ? from.right - w : from.left, north ? from.bottom - h : from.top, w, h);
   });
   for (const ev of ['pointerup', 'pointercancel']) el.addEventListener(ev, () => {
     if (from?.moved) localStorage.setItem(POS, JSON.stringify(pos));
@@ -95,9 +120,13 @@ export function createQuantumFx(sc) {
   fx.innerHTML = '<canvas></canvas><div class="qt-glow"></div>';
   const banner = document.createElement('div');
   banner.className = 'qt-banner';
-  banner.innerHTML = `<div class="qt-title">${T('Quantum Travel', 'Saut quantique')}<b data-dest></b></div>
-    <div class="qt-eta"><small data-etal>${T('Arrival in', 'Arrivée dans')}</small><b data-eta>—</b></div>
-    <div class="qt-bar"><i></i></div><div class="qt-meta" data-meta></div>`;
+  banner.innerHTML = `<div class="qt-body">
+      <div class="qt-state"><i></i><span data-state></span></div>
+      <b class="qt-dest" data-dest></b>
+      <div class="qt-eta"><small data-etal></small><b data-eta>—</b></div>
+      <div class="qt-track"><i></i></div>
+      <div class="qt-stats" data-stats></div>
+    </div>${['nw', 'ne', 'sw', 'se'].map((c) => `<span class="qt-corner" data-corner="${c}"></span>`).join('')}`;
   document.body.append(fx, banner);
   movable(banner);
   const $ = (s) => banner.querySelector(s);
@@ -255,37 +284,37 @@ export function createQuantumFx(sc) {
     banner.classList.toggle('on', QT.active || !!QT.aligning || (endAt && now - endAt < 6000));
     banner.classList.toggle('done', !QT.active && !QT.aligning && !!endAt);
     banner.classList.toggle('align', !!QT.aligning && !QT.active);
-    $('.qt-title').firstChild.textContent = QT.aligning && !QT.active ? T('Preparing Quantum Travel', 'Préparation du saut') : T('Quantum Travel', 'Saut quantique');
-    $('[data-dest]').textContent = QT.label ? `→ ${QT.label}` : '';
-    const el = (now - QT.startAt) / 1000;
-    const bar = $('.qt-bar i');
-    if (QT.aligning && !QT.active) {
-      $('[data-etal]').textContent = 'Calibration';
-      $('[data-eta]').textContent = `${Math.round(QT.aligning.calib * 100)}${PCT}`;
-      smooth(bar, 'width', QT.aligning.calib * 100, '%', 1);
-      $('[data-meta]').textContent = `Spool ${Math.round(QT.aligning.spool * 100)}${PCT}`;
-      return;
-    }
-    if (!QT.active) {
-      $('[data-etal]').textContent = T('Arrived', 'Arrivé');
-      $('[data-eta]').textContent = fmtDur((endAt - QT.startAt) / 1000);
-      smooth(bar, 'width', 100, '%', 1);
+    const aligning = QT.aligning && !QT.active, el = (now - QT.startAt) / 1000, fromGame = QT.etaSource === T('game data', 'donnée du jeu');
+    const pc = (v) => `${Math.round(v * 100)}${PCT}`;
+    setText($('[data-state]'), aligning ? T('Preparing Quantum Travel', 'Préparation du saut') : QT.active ? T('Quantum Travel', 'Saut quantique') : T('Quantum arrival', 'Arrivée quantique'));
+    setText($('[data-dest]'), QT.label ?? T('Unknown destination', 'Destination inconnue'));
+    let title, value, p; // chiffre principal et avancement 0–1
+    const stats = []; // [libellé, valeur]
+    if (aligning) {
+      title = 'Calibration'; value = pc(QT.aligning.calib); p = QT.aligning.calib;
+      stats.push(['Spool', pc(QT.aligning.spool)]);
+    } else if (!QT.active) {
+      title = T('Travel time', 'Durée du trajet'); value = fmtDur((endAt - QT.startAt) / 1000); p = 1;
     } else if (QT.eta) {
       const left = QT.eta - el;
-      $('[data-etal]').textContent = left > 0 ? (QT.etaSource === T('game data', 'donnée du jeu') ? T('Arrival in', 'Arrivée dans') : T('Arrival in ≈', 'Arrivée dans ≈')) : T('Arriving now', 'Arrivée imminente');
-      $('[data-eta]').textContent = fmtDur(Math.max(0, left));
-      smooth(bar, 'width', Math.min(100, (el / QT.eta) * 100), '%', 1);
-    } else {
-      $('[data-etal]').textContent = T('Traveling for', 'En saut depuis');
-      $('[data-eta]').textContent = fmtDur(el);
-      smooth(bar, 'width', 0, '%', 1);
+      title = left > 0 ? (fromGame ? T('Arrival in', 'Arrivée dans') : T('Arrival in ≈', 'Arrivée dans ≈')) : T('Arriving now', 'Arrivée imminente');
+      value = fmtDur(Math.max(0, left)); p = Math.min(1, el / QT.eta);
+    } else { title = T('Traveling for', 'En saut depuis'); value = fmtDur(el); p = 0; }
+    if (QT.active) {
+      if (QT.speed >= 0.01 * C) stats.push([T('Speed', 'Vitesse'), `${(QT.speed / C).toLocaleString(LOCALE, { maximumFractionDigits: 2 })} c`]);
+      if (QT.remaining != null) stats.push([T('Remaining', 'Restant'), fmtDist(QT.remaining)]);
+      else if (QT.distance > 1e6) stats.push([T('Traveled', 'Parcouru'), fmtDist(QT.distance)]);
+      if (!QT.eta) stats.push([T('Duration', 'Durée'), T('learned from this jump', 'apprise à la fin du saut')]);
+      else if (fromGame) stats.push([T('Progress', 'Trajet'), pc(p)]);
+      else stats.push([T('Estimate', 'Estimation'), QT.etaSource]);
     }
-    $('[data-meta]').textContent = [
-      QT.speed >= 0.01 * C ? `${(QT.speed / C).toLocaleString(LOCALE, { maximumFractionDigits: 2 })} c` : null,
-      QT.remaining != null ? T(`${fmtDist(QT.remaining)} remaining`, `${fmtDist(QT.remaining)} restants`) : QT.distance > 1e6 ? T(`${fmtDist(QT.distance)} traveled`, `${fmtDist(QT.distance)} parcourus`) : null,
-      QT.active ? (QT.eta ? QT.etaSource : T('duration will be learned from this jump', 'durée apprise à la fin de ce saut')) : null,
-    ].filter(Boolean).join(' · ');
+    setText($('[data-etal]'), title);
+    setText($('[data-eta]'), value);
+    smooth($('.qt-track i'), 'width', p * 100, '%', 1);
+    const html = stats.map(([k, v]) => `<div><small>${k}</small><b>${v}</b></div>`).join('');
+    if (html !== statsHtml) { statsHtml = html; $('[data-stats]').innerHTML = html; }
   }
+  let statsHtml = '';
   setInterval(() => { if (QT.active) { render(Date.now()); emit(); } }, 500);
 
   onPotato((on) => { if (on) stopFx(false); else if (QT.active) startFx(); });

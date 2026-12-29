@@ -4,6 +4,17 @@
 
 Changements depuis la version 0.4.0. Les installeurs sont sur la [page des releases](https://github.com/Syno0/SC-MFD/releases).
 
+## 0.5.5 (29/12/2026)
+
+### Ajouté
+- **Popup de saut quantique :** elle se redimensionne en tirant un de ses coins. Sa taille est enregistrée avec sa position.
+
+### Modifié
+- Nouveau design de la popup de saut quantique, avec une ligne de trajet qui montre l'avancement du vaisseau, la vitesse et la distance restante. Le texte grandit avec la popup, et la présentation s'adapte aux formes larges, hautes ou petites.
+
+### Corrigé
+- L'hydratation et la nutrition correspondent maintenant au pourcentage affiché en jeu. Elles pouvaient indiquer 1 % de trop.
+
 ## 0.5.4 (29/12/2026)
 
 ### Ajouté

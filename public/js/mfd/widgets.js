@@ -49,10 +49,12 @@ function simpleTile({ title, ic, kind, paths, size = [2, 4], min = [2, 3], tone,
 }
 
 const lvl = (p, warn, crit) => (p == null ? 'off' : p < crit ? 'crit' : p < warn ? 'warn' : 'ok');
-const pctRead = (path, warn, crit) => (f) => {
+/** Pourcentage comme le jeu l'affiche pour l'eau et la faim : décimales coupées (14,6 → 14), pas arrondies. */
+const floorPct = (p) => Math.floor(p * 100 + 1e-6);
+const pctRead = (path, warn, crit, toPct = (p) => Math.round(p * 100)) => (f) => {
   const p = ratio(getPath(f, path));
   if (p == null) return null;
-  return { p, text: Math.round(p * 100), unit: '%', level: lvl(p, warn, crit) };
+  return { p, text: toPct(p), unit: '%', level: lvl(p, warn, crit) };
 };
 
 // ---------------------------------------------------------------- conditions (dérivées des variables)
@@ -70,8 +72,8 @@ export function computeConditions(f) {
   if (cs) add('crime', cs >= 3 ? T('Wanted (CrimeStat)', 'Recherché (CrimeStat)') : 'CrimeStat', cs >= 3 ? 'crit' : 'warn', 'alert', T(`level ${cs}`, `niveau ${cs}`));
   if (hpv && hpv.cap < 0.995) add('hpcap', T('Max health limited (injury)', 'Santé max limitée (blessure)'), hpv.cap < 0.75 ? 'crit' : 'warn', 'health', `max ${pc(hpv.cap)}`);
   if (hp != null && hp < 0.75) add('hp', hp < 0.4 ? T('Severe damage', 'Blessure grave') : T('Injured', 'Blessé'), hp < 0.4 ? 'crit' : 'warn', 'health', pc(hp));
-  if (water != null && water < 0.3) add('water', water < 0.1 ? T('Severe dehydration', 'Déshydratation sévère') : T('Thirsty', 'Soif'), water < 0.1 ? 'crit' : 'warn', 'drop', pc(water));
-  if (food != null && food < 0.3) add('food', food < 0.1 ? T('Starvation', 'Famine') : T('Hungry', 'Faim'), food < 0.1 ? 'crit' : 'warn', 'food', pc(food));
+  if (water != null && water < 0.3) add('water', water < 0.1 ? T('Severe dehydration', 'Déshydratation sévère') : T('Thirsty', 'Soif'), water < 0.1 ? 'crit' : 'warn', 'drop', `${floorPct(water)}${PCT}`);
+  if (food != null && food < 0.3) add('food', food < 0.1 ? T('Starvation', 'Famine') : T('Hungry', 'Faim'), food < 0.1 ? 'crit' : 'warn', 'food', `${floorPct(food)}${PCT}`);
   if (o2 != null && o2 < 0.3) add('o2', o2 < 0.1 ? T('Asphyxiation imminent', 'Asphyxie imminente') : T('Low oxygen', 'Oxygène bas'), o2 < 0.1 ? 'crit' : 'warn', 'o2', pc(o2));
   if (bt != null && bt > 0 && bt < 35) add('cold', T('Hypothermia', 'Hypothermie'), bt < 33 ? 'crit' : 'warn', 'thermo', `${fmtNumber(bt)} °C`);
   if (bt != null && bt > 38.5) add('hot', T('Hyperthermia', 'Hyperthermie'), bt > 40 ? 'crit' : 'warn', 'thermo', `${fmtNumber(bt)} °C`);
@@ -259,8 +261,8 @@ export const WIDGETS = {
     },
   }),
   oxygen: simpleTile({ title: T('Oxygen', 'Oxygène'), ic: 'o2', kind: 'ring', paths: ['actor.vitals.oxygen'], read: pctRead('actor.vitals.oxygen', 0.3, 0.15) }),
-  hydration: simpleTile({ title: T('Hydration', 'Hydratation'), ic: 'drop', kind: 'ring', paths: ['actor.vitals.thirst'], read: pctRead('actor.vitals.thirst', 0.3, 0.1) }),
-  nutrition: simpleTile({ title: 'Nutrition', ic: 'food', kind: 'ring', paths: ['actor.vitals.hunger'], read: pctRead('actor.vitals.hunger', 0.3, 0.1) }),
+  hydration: simpleTile({ title: T('Hydration', 'Hydratation'), ic: 'drop', kind: 'ring', paths: ['actor.vitals.thirst'], read: pctRead('actor.vitals.thirst', 0.3, 0.1, floorPct) }),
+  nutrition: simpleTile({ title: 'Nutrition', ic: 'food', kind: 'ring', paths: ['actor.vitals.hunger'], read: pctRead('actor.vitals.hunger', 0.3, 0.1, floorPct) }),
   intox: simpleTile({
     title: T('Blood Drug Level', 'Intoxication'), ic: 'pill', kind: 'ring', tone: 'tox', paths: ['actor.vitals.intoxication_level'],
     read: (f) => {
