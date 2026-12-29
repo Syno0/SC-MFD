@@ -94,7 +94,7 @@ body.editing .view-tools { display: none; }
 .ghost-btn { background: transparent; }
 body.editing #edit-btn { background: var(--cyan); color: #00121f; border-color: var(--cyan); }
 .new-vars { border-color: var(--warn); color: var(--warn); animation: glow 2s ease-in-out infinite; }
-.update-btn { border-color: var(--ok); color: var(--ok); padding: 0 1rem; letter-spacing: .04em; }
+.update-btn { border-color: var(--warn); color: var(--warn); padding: 0 1rem; letter-spacing: .04em; }
 .new-vars:not([hidden]) + .update-btn span { display: none; } /* en-tête plein : icône seule */
 @keyframes glow { 50% { box-shadow: 0 0 1.2rem rgba(255, 181, 71, .5); } }
 
