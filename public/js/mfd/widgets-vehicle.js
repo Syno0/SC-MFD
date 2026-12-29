@@ -49,20 +49,28 @@ export function parseSeat(raw) {
   return { cls: p ? p[1] : m[1], post: m[2] || (p ? p[2] + p[3] : null) };
 }
 export const seatClass = (raw) => parseSeat(raw).cls;
-const wordsOf = (t) => String(t ?? '').toLowerCase().split(/[\s_]+/).filter((w) => w && w !== 'gs');
-const within = (a, b) => a.length > 0 && a.every((w) => b.includes(w));
+// nom courant du constructeur, comme le jeu l'écrit devant celui du vaisseau (« Drake Vulture »)
+const MAKER = { AEGS: 'Aegis', ANVL: 'Anvil', ARGO: 'Argo', BANU: 'Banu', CNOU: 'C.O.', CRUS: 'Crusader', DRAK: 'Drake', ESPR: 'Esperia', GAMA: 'Gatac', GLSN: 'Gallenson', GRIN: 'Greycat',
+  KRIG: 'Kruger', MRAI: 'Mirai', ORIG: 'Origin', TMBL: 'Tumbril', VNCL: 'Vanduul', XIAN: 'Aopoa', XNAA: 'Aopoa' }; // MISC et RSI : inchangés
+const flat = (t) => String(t ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const modelOf = (cls) => String(cls ?? '').replace(/_GS$/, '').split('_').slice(1).map(flat).filter(Boolean); // sans le constructeur
+const within = (model, name) => model.length > 0 && model.every((w) => flat(name).includes(w));
+const className = (cls) => { const [m, ...rest] = cls.replace(/_GS$/, '').split('_'); return `${MAKER[m] ?? m} ${words(rest.join('_'))}`; };
 /** Véhicule occupé sans bloc `vehicle` → { cls, name }. Le siège ne donne parfois que la famille (« RSI_Constellation_GS ») : la variante vient
  *  du Game.log (canal de bord, dernier vaisseau piloté), seulement si elle correspond au siège. */
 export function seatVehicle(raw, session = null) {
-  const seat = seatClass(raw), aboard = session?.aboard?.name ?? null, ship = session?.ship?.cls ?? null;
+  const seat = seatClass(raw), ship = session?.ship?.cls ?? null;
+  const aboard = /^@/.test(session?.aboard?.name ?? '@') ? null : session.aboard.name; // « @vehicle_Name… » : nom non traduit par le jeu
   if (!seat) return aboard ? { cls: null, name: aboard } : null;
-  const sw = wordsOf(seat), aw = wordsOf(aboard), show = (c) => c.replace(/_GS$/, '').replace(/_/g, ' ');
-  if (within(sw, wordsOf(ship)) && (!aboard || within(wordsOf(ship), aw))) return { cls: ship, name: show(ship) };
-  if (!within(sw, aw)) return { cls: seat, name: show(seat) };
+  const model = modelOf(seat), sameMaker = ship?.split('_')[0] === seat.split('_')[0];
+  if (sameMaker && within(model, modelOf(ship).join('')) && (!aboard || within(modelOf(ship), aboard))) return { cls: ship, name: className(ship) };
+  if (!aboard || !within(model, aboard)) return { cls: seat, name: className(seat) };
   // « RSI Constellation Mk IV Andromeda » : génération retirée quand le jeu ne l'écrit pas dans ses noms internes
   const name = /_Mk/i.test(seat) ? aboard : aboard.replace(/\s+Mk\s+[IVX]+\b/i, '');
-  const extra = name.split(/\s+/).filter((w) => !sw.includes(w.toLowerCase())), gs = /_GS$/.test(seat);
-  return { cls: [seat.replace(/_GS$/, ''), ...extra].join('_') + (gs ? '_GS' : ''), name };
+  // variante = mots du nom absents du siège, après le constructeur → classe probable, pour l'hologramme (sinon le pont prend le modèle de base)
+  const parts = name.split(/\s+/), known = (w) => model.join('').includes(flat(w)), first = parts.findIndex(known);
+  const extra = parts.slice(Math.max(first, 0)).filter((w) => !known(w)).map((w) => w.replace(/\W/g, ''));
+  return { cls: [seat.replace(/_GS$/, ''), ...extra].join('_') + (/_GS$/.test(seat) ? '_GS' : ''), name };
 }
 
 // Véhicules à roues ou à pattes (catalogue myfleet.gg du 2026-12-27, noms internes vérifiés dans Game.log pour la plupart). Greycat et Tumbril ne

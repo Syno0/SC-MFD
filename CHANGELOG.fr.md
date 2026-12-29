@@ -4,6 +4,12 @@
 
 Changements depuis la version 0.4.0. Les installeurs sont sur la [page des releases](https://github.com/Syno0/SC-MFD/releases).
 
+## 0.5.3 (29/12/2026)
+
+### Corrigé
+- En s'installant à un poste, le vrai nom du constructeur s'affiche : « Drake Vulture » au lieu de « DRAK Vulture ». C'est valable pour tous les constructeurs.
+- Le nom complet de la variante ou de l'édition est maintenant reconnu pour tous les constructeurs, par exemple « Drake Cutlass Red ». Cela ne marchait que pour les vaisseaux RSI.
+
 ## 0.5.2 (29/12/2026)
 
 ### Modifié

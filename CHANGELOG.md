@@ -4,6 +4,12 @@
 
 Changes since version 0.4.0. Installers are on the [releases page](https://github.com/Syno0/SC-MFD/releases).
 
+## 0.5.3 (2026-12-29)
+
+### Fixed
+- Taking a seat shows the manufacturer's real name, such as "Drake Vulture" instead of "DRAK Vulture". This applies to every manufacturer.
+- The full variant or edition name is now recognized for every manufacturer, such as "Drake Cutlass Red". It only worked for RSI ships.
+
 ## 0.5.2 (2026-12-29)
 
 ### Changed
