@@ -953,7 +953,10 @@ body.stale[data-page="session"] .w-content { opacity: 1; filter: none; }
   border: 1px solid rgba(140, 170, 255, .6); border-radius: .8rem;
   background: linear-gradient(135deg, rgba(30, 20, 80, .88), rgba(8, 30, 70, .88));
   box-shadow: 0 0 1.6rem rgba(100, 120, 255, .45), inset 0 0 1rem rgba(120, 200, 255, .15); }
-.qt-banner.on { opacity: 1; transform: translate(-50%, 0); }
+.qt-banner.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; touch-action: none; cursor: grab; }
+/* placé par l'utilisateur (quantum.js movable) : --bx / --by = fraction de la place libre */
+.qt-banner.placed { left: calc(var(--bx) * 100%); top: calc(var(--by) * 100%); transform: translate(calc(var(--bx) * -100%), calc(var(--by) * -100%)); }
+.qt-banner.drag { transition: none; cursor: grabbing; border-color: var(--cyan); box-shadow: 0 1rem 2.4rem rgba(0, 0, 0, .6); }
 .qt-title { font-size: .85rem; letter-spacing: .22em; text-transform: uppercase; color: #a9b8ff; }
 .qt-title b { display: block; margin-top: .15rem; font-size: 1.35rem; letter-spacing: .04em; text-transform: none; color: #eef3ff;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

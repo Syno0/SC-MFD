@@ -4,6 +4,11 @@
 
 Changes since version 0.4.0. Installers are on the [releases page](https://github.com/Syno0/SC-MFD/releases).
 
+## 0.5.4 (2026-12-29)
+
+### Added
+- **Quantum Travel popup:** drag it anywhere on the screen. Its position is saved.
+
 ## 0.5.3 (2026-12-29)
 
 ### Fixed

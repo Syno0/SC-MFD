@@ -4,6 +4,11 @@
 
 Changements depuis la version 0.4.0. Les installeurs sont sur la [page des releases](https://github.com/Syno0/SC-MFD/releases).
 
+## 0.5.4 (29/12/2026)
+
+### Ajouté
+- **Popup de saut quantique :** elle se déplace au doigt n'importe où sur l'écran. Sa position est enregistrée.
+
 ## 0.5.3 (29/12/2026)
 
 ### Corrigé

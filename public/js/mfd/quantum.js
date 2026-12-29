@@ -27,6 +27,32 @@ export const QT = {
 const emit = () => { for (const fn of subs) fn(QT); };
 
 const median = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : null; };
+/** Bandeau déplaçable au doigt. Position gardée en fraction de la place libre (0 = bord gauche / haut, 1 = droite / bas) : toujours entier à
+ *  l'écran, quelle que soit la taille de la fenêtre ou du bandeau. */
+const POS = 'mfd.qtpos';
+function movable(el) {
+  const clamp01 = (v) => Math.min(1, Math.max(0, v));
+  const place = ({ x, y }) => { el.classList.add('placed'); el.style.setProperty('--bx', x); el.style.setProperty('--by', y); };
+  let pos = null, from = null;
+  try { const p = JSON.parse(localStorage.getItem(POS)); if (Number.isFinite(p?.x) && Number.isFinite(p?.y)) place(pos = { x: clamp01(p.x), y: clamp01(p.y) }); } catch { /* illisible : position d'origine */ }
+  el.addEventListener('pointerdown', (e) => {
+    if (!e.isPrimary || e.button) return;
+    const r = el.getBoundingClientRect();
+    from = { dx: e.clientX - r.left, dy: e.clientY - r.top, x: e.clientX, y: e.clientY, moved: false };
+    el.setPointerCapture(e.pointerId);
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (!from || (!from.moved && Math.hypot(e.clientX - from.x, e.clientY - from.y) < 8)) return; // simple appui : ne bouge pas
+    from.moved = true;
+    el.classList.add('drag');
+    place(pos = { x: clamp01((e.clientX - from.dx) / Math.max(1, innerWidth - el.offsetWidth)), y: clamp01((e.clientY - from.dy) / Math.max(1, innerHeight - el.offsetHeight)) });
+  });
+  for (const ev of ['pointerup', 'pointercancel']) el.addEventListener(ev, () => {
+    if (from?.moved) localStorage.setItem(POS, JSON.stringify(pos));
+    from = null;
+    el.classList.remove('drag');
+  });
+}
 const loadHist = () => { try { return JSON.parse(localStorage.getItem(HIST) ?? '[]'); } catch { return []; } };
 
 /** Durée estimée (s) du saut : {eta, source} ou null. */
@@ -73,6 +99,7 @@ export function createQuantumFx(sc) {
     <div class="qt-eta"><small data-etal>${T('Arrival in', 'Arrivée dans')}</small><b data-eta>—</b></div>
     <div class="qt-bar"><i></i></div><div class="qt-meta" data-meta></div>`;
   document.body.append(fx, banner);
+  movable(banner);
   const $ = (s) => banner.querySelector(s);
   const canvas = fx.querySelector('canvas'), g = canvas.getContext('2d');
   let enabled = localStorage.getItem(FX) !== '0';
