@@ -1,0 +1,39 @@
+# Changelog
+
+**English** · [Français](CHANGELOG.fr.md)
+
+Changes since version 0.4.0. Installers are on the [releases page](https://github.com/Syno0/SC-MFD/releases).
+
+## 0.5.2 (2026-12-29)
+
+### Changed
+- The update button is now orange instead of green, so it stands out in the header.
+
+## 0.5.1 (2026-12-29)
+
+### Added
+- The installed version is shown in Settings. If the app and the bridge it is connected to have different versions, both are shown in orange.
+
+### Changed
+- SC MFD checks GitHub for a new version every hour instead of once a day.
+
+### Fixed
+- The update button now compares the app's own version. It could stay hidden when the app was connected to a newer bridge started from the source code.
+
+## 0.5.0 (2026-12-29)
+
+### Added
+- **Log filters:** a gear button on the event log and the combat events log lets you choose which kinds of events to show. Each log keeps its own settings, and recent hidden events come back when you show them again.
+- **Landing:** tap Gear or VTOL to change them.
+- **Doors:** tap to open or close, lock or unlock all doors.
+
+### Changed
+- Landing cells are larger and side by side, so they are easier to tap.
+- CrimeStat replaces Crew Role on the Character page, with the same place and size. Saved layouts are updated once and otherwise kept.
+
+### Fixed
+- Taking a seat shows the full ship name and your seat, such as "RSI Constellation Andromeda / Pilot" instead of "RSI Constellation GS Pilot".
+- The wrong "Mining mode" no longer appears while a ship is loading.
+
+### Known issues
+- Doors did not respond when tested in game on a Constellation Andromeda, even with the game's own key binding. This looks like a game bug.
