@@ -78,7 +78,7 @@ It does not read the game's memory or modify its files. Buttons go through the g
 **It only goes on the internet for two things**, and never sends player data. As with any website, the service contacted sees your IP address.
 
 - **3D models:** the app asks the public [FleetYards](https://fleetyards.net) API for its ship list and for the model of the ship you are in. FleetYards sees which model is requested. Models are then cached on your PC. The code is in [`server/holo.js`](server/holo.js).
-- **New versions:** at startup, then once a day, the app asks GitHub for the number of the latest release. If it is newer than yours, an **Update** button appears at the top of the MFD and opens the release page in your browser. Nothing is downloaded or installed automatically. To turn this off, use [`--no-update-check`](#options). The code is in [`server/update.js`](server/update.js).
+- **New versions:** at startup, then every hour, the app asks GitHub for the number of the latest release. If it is newer than yours, an **Update** button appears at the top of the MFD and opens the release page in your browser. Nothing is downloaded or installed automatically. To turn this off, use [`--no-update-check`](#options). The code is in [`server/update.js`](server/update.js).
 
 By default, the pages can only be opened from your own PC, and other websites are blocked from connecting to them. They are only reachable from your network if you [ask for it](#web-mode).
 

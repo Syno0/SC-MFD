@@ -994,6 +994,9 @@ body.stale[data-page="session"] .w-content { opacity: 1; filter: none; }
 
 /* langue de l'interface */
 .lang-row { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+/* version : à droite de la langue ; orange si l'appli et le pont n'ont pas la même */
+.set-version { margin-left: auto; font-size: 1.15rem; line-height: 1.4; text-align: right; white-space: pre; color: var(--dim); }
+.set-version.differs { color: var(--warn); }
 .settings .lang-row button { align-items: center; justify-content: center; text-transform: none; }
 .settings .lang-row button.active { border-color: var(--cyan); background: rgba(79, 195, 255, .24); }
 

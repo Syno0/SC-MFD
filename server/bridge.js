@@ -260,7 +260,7 @@ function statusPayload() {
     mock: cfg.mock,
     public: cfg.public,
     version: VERSION,
-    update: state.update ?? null, // {version, url} : version plus récente publiée sur GitHub
+    latest: state.latest ?? null, // {version, url} : dernière version publiée sur GitHub
     triggerEnabled: cfg.triggerEnabled,
     lastFrameAt: state.lastFrameAt || null,
     frames: state.frames,
@@ -524,7 +524,7 @@ async function main() {
   openStream();
   if (cfg.gamelog) startGameLog();
   if (cfg.updateCheck && !cfg.mock) {
-    startUpdateCheck({ log, onUpdate: (u) => { state.update = u; broadcast({ type: 'status', ...statusPayload() }); } });
+    startUpdateCheck({ log, onLatest: (l) => { state.latest = l; broadcast({ type: 'status', ...statusPayload() }); } });
   }
 }
 

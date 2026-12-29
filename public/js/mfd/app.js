@@ -8,7 +8,7 @@ import { createHoloView } from './holo-view.js';
 import { isGround, seatVehicle, setIcon, vehicleIcon } from './widgets-vehicle.js';
 import { icon } from './icons.js';
 import { addJob, wake, potato, setPotato } from './motion.js';
-import { flatten, describePath, describeValue, enumFr, setText } from './format.js';
+import { flatten, describePath, describeValue, enumFr, setClass, setText } from './format.js';
 import { ctx, triggerMatching } from './ui.js';
 import { createFightWatch } from './fight.js';
 import { createHealthWarning } from './health-warning.js';
@@ -263,12 +263,23 @@ renderStatus();
 
 // nouvelle version publiée (vérifiée par le pont, server/update.js) : le bouton ouvre la release GitHub dans le navigateur
 const updateBtn = $('#update-btn');
-sc.on('status', ({ update, version }) => {
+// Paramètres : version du pont (qui sert la page) ; celle de l'appli de bureau, lue dans l'identifiant du navigateur, seulement si elle diffère
+const appVersion = /\bsc-?mfd\/(\d+\.\d+\.\d+)/i.exec(navigator.userAgent)?.[1] ?? null;
+function renderVersion(bridge) {
+  const differs = bridge && appVersion && bridge !== appVersion, el = $('#version');
+  setText(el, differs ? T(`App ${appVersion}\nBridge ${bridge}`, `Appli ${appVersion}\nPont ${bridge}`) : `Version ${bridge ?? appVersion ?? '—'}`);
+  setClass(el, 'differs', differs);
+}
+let update = null; // dernière version publiée, si elle est plus récente que l'appli (dans un navigateur : que le pont)
+const isNewer = (a, b) => a.localeCompare(b, 'en', { numeric: true }) > 0;
+sc.on('status', ({ latest, version }) => {
+  const mine = appVersion ?? version;
+  update = latest && mine && isNewer(latest.version, mine) ? latest : null;
   updateBtn.hidden = !update;
-  if (update) updateBtn.title = T(`Version ${update.version} is available (installed: ${version})`, `Version ${update.version} disponible (installée : ${version})`);
+  renderVersion(version);
+  if (update) updateBtn.title = T(`Version ${update.version} is available (installed: ${mine})`, `Version ${update.version} disponible (installée : ${mine})`);
 });
 updateBtn.addEventListener('click', () => {
-  const { update } = sc.status;
   if (!update) return;
   if (window.mfdDesktop?.openRelease) window.mfdDesktop.openRelease(update.version);
   else window.open(update.url, '_blank', 'noopener');
