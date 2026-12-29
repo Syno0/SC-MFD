@@ -5,7 +5,7 @@ import { PAGES } from './pages.js';
 import { Dashboard, uidOf, readSaved } from './dashboard.js';
 import { WIDGETS, Journal, FightLog, prettySeat } from './widgets.js';
 import { createHoloView } from './holo-view.js';
-import { isGround, seatClass, seatVehicle, setIcon, vehicleIcon } from './widgets-vehicle.js';
+import { isGround, seatVehicle, setIcon, vehicleIcon } from './widgets-vehicle.js';
 import { icon } from './icons.js';
 import { addJob, wake, potato, setPotato } from './motion.js';
 import { flatten, describePath, describeValue, enumFr, setText } from './format.js';
@@ -116,7 +116,8 @@ sc.on('frame', (f) => {
   vwHadVehicle = !!f.vehicle;
   const seat = f.actor?.state?.seat_name ?? '';
   if (f.vehicle || !isSeated(f)) vwSeatAt = 0;
-  else if (!vwSeatAt || seat !== vwSeat) vwSeatAt = Date.now();
+  // rôle encore vide : le vaisseau se charge (valeurs provisoires du jeu), le délai avant le panneau `nodata` ne court pas
+  else if (!vwSeatAt || seat !== vwSeat || (!knownState(f.actor.state.crew_role) && !isGround(f))) vwSeatAt = Date.now();
   vwSeat = seat;
   const vIcon = vehicleIcon(f, sc.session); // avion ou rover : onglet Pilotage et écran d'attente
   setIcon(tabIconEl, vIcon); setIcon(vwIconEl, vIcon);
@@ -163,6 +164,7 @@ vwEl.addEventListener('click', (e) => {
   const c = VW_CMDS[e.target.closest('[data-cmd]')?.dataset.cmd];
   if (c) triggerMatching(new RegExp(`^${c[2]}$`), c[0]);
 });
+const knownState = (v) => { const k = SCTelemetry.short(v); return !!k && !['UNSPECIFIED', 'INACTIVE'].includes(k); };
 const VW_TEXT = {
   leaving: [T('Leaving seat', 'Sortie du poste en cours'), T('Closing the vehicle link…', 'Fermeture de la liaison avec le véhicule…')],
   seating: [T('Entering seat', 'Installation au poste'), T('Receiving vehicle data…', 'Réception des données du véhicule…')],
@@ -180,15 +182,20 @@ function renderVehicleWait() {
       vwEl.dataset.mode = mode;
       if (mode !== 'nodata') [vwEl.querySelector('b').textContent, vwEl.querySelector('small').textContent] = VW_TEXT[mode];
     }
-    if (mode === 'nodata') {
-      const a = f.actor.state, role = SCTelemetry.short(a.crew_role), om = SCTelemetry.short(a.operator_mode);
-      const known = (v) => v && !['UNSPECIFIED', 'INACTIVE'].includes(v);
-      const name = seatVehicle(a.seat_name) ?? sc.session?.aboard?.name ?? T('Vehicle', 'Véhicule'); // siège (télémétrie), sinon Game.log
-      const info = [known(role) ? enumFr(role) : prettySeat(a.seat_name ?? ''), known(om) ? T(`${enumFr(om)} mode`, `Mode ${enumFr(om).toLowerCase()}`) : null].filter(Boolean).join(' · ');
-      setText(vwEl.querySelector('b'), name);
-      setText(vwEl.querySelector('small'), T(`${info}\nThe game sends no speed, power or status data for this vehicle.`, `${info}\nLe jeu ne transmet ni vitesse, ni énergie, ni état pour ce véhicule.`));
-      vwEl.classList.toggle('pilot', role === 'PILOT');
-      vwHolo.set(seatClass(a.seat_name), true);
+    if (mode === 'nodata' || mode === 'seating') {
+      const a = f.actor.state, role = SCTelemetry.short(a.crew_role), om = SCTelemetry.short(a.operator_mode), known = knownState(role);
+      const veh = seatVehicle(a.seat_name, sc.session), title = vwEl.querySelector('b'), small = vwEl.querySelector('small'); // siège (télémétrie), variante du Game.log
+      // rôle vide = valeurs provisoires du jeu à l'installation (mode MINING dans n'importe quel vaisseau) : poste lu dans le siège, mode ignoré
+      const info = [known ? enumFr(role) : prettySeat(a.seat_name ?? ''), known && knownState(om) ? T(`${enumFr(om)} mode`, `Mode ${enumFr(om).toLowerCase()}`) : null].filter(Boolean).join(' · ');
+      if (mode === 'seating') { // chargement : nom et poste seulement, pas de boutons
+        setText(title, veh?.name ?? VW_TEXT.seating[0]);
+        setText(small, veh ? `${info}\n${VW_TEXT.seating[1]}` : VW_TEXT.seating[1]);
+      } else {
+        setText(title, veh?.name ?? T('Vehicle', 'Véhicule'));
+        setText(small, `${info}\n${T('The game sends no speed, power or status data for this vehicle.', 'Le jeu ne transmet ni vitesse, ni énergie, ni état pour ce véhicule.')}`);
+        vwEl.classList.toggle('pilot', role === 'PILOT');
+        vwHolo.set(veh?.cls ?? null, true);
+      }
     }
   }
   if (vwEl.hidden === show) vwEl.hidden = !show;
@@ -275,9 +282,9 @@ sc.on('session', (s) => {
   const evs = s?.events ?? [];
   if (lastEventId == null || s?.file !== lastEventFile || (evs.at(-1)?.id ?? 0) < lastEventId) {
     const recent = Date.now() - 15 * 60e3;
-    for (const e of evs) if (Date.parse(e.at) >= recent) Journal.push(e.text, e.level, e.icon, new Date(e.at));
+    for (const e of evs) if (Date.parse(e.at) >= recent) Journal.push(e.kind, e.text, e.level, e.icon, new Date(e.at));
   } else {
-    for (const e of evs) if (e.id > lastEventId) Journal.push(e.text, e.level, e.icon, new Date(e.at));
+    for (const e of evs) if (e.id > lastEventId) Journal.push(e.kind, e.text, e.level, e.icon, new Date(e.at));
   }
   lastEventId = evs.at(-1)?.id ?? 0;
   lastEventFile = s?.file ?? null;

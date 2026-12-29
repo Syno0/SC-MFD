@@ -11,6 +11,7 @@ const VEHICLE_COMMON = ['vname', 'crew', 'journal', 'mastermode', 'hull', 'shiel
 export const PAGES = [
   {
     id: 'actor', label: T('Character', 'Personnage'), icon: 'person', cols: 20, rows: 12,
+    swap: ['crew', 'crimestat'], // remplacé une fois, à la même place, dans les dispositions sauvegardées
     scope: ['actor'],
     widgets: ['conditions', 'journal', 'health', 'heart', 'bodytemp', 'body', 'hydration', 'nutrition', 'intox',
       'oxygen', 'locomotion', 'gravity', 'atmosphere', 'pressure', 'exttemp', 'radiation', 'crew', 'uec', 'session', 'zone', 'contract', 'nav', 'injuries', 'gear', 'party', 'crimestat', 'purchases', 'combatlog'],
@@ -32,7 +33,7 @@ export const PAGES = [
       { type: 'pressure', x: 16, y: 4, w: 2, h: 4 },
       { type: 'exttemp', x: 18, y: 4, w: 2, h: 4 },
       { type: 'radiation', x: 14, y: 8, w: 2, h: 4 },
-      { type: 'crew', x: 16, y: 8, w: 4, h: 2 },
+      { type: 'crimestat', x: 16, y: 8, w: 4, h: 2 },
       { type: 'uec', x: 16, y: 10, w: 4, h: 2 },
     ],
   },

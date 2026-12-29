@@ -193,7 +193,7 @@ export function createMockGame() {
           manufacturer: 'Drake Interplanetary',
           type: 'VEHICLE_TYPE_SPACESHIP',
           lights_enabled: s.lights,
-          doors: { open_state: 'DOOR_OPEN_STATE_CLOSED', lock_state: 'DOOR_LOCK_STATE_LOCKED' },
+          doors: { open_state: `DOOR_OPEN_STATE_${s.doorsOpen ? 'OPENED' : 'CLOSED'}`, lock_state: `DOOR_LOCK_STATE_${s.doorsUnlocked ? 'UNLOCKED' : 'LOCKED'}` },
           annunciators: {
             pwr: s.power ? ann('NOMINAL') : ann('OFF'),
             wpn: !s.power ? ann('OFF') : firing ? ann('MINOR_ON') : ann('NOMINAL'),
@@ -207,7 +207,7 @@ export function createMockGame() {
             misl: lock ? ann('MAJOR_FLASHING') : ann('OFF'),
           },
           flight: {
-            state: { is_landed: s.landed, gear, vtol: E.dep(s.landed || speed < 120 ? 'DEPLOYED' : 'RETRACTED'), transformation: E.dep('RETRACTED') },
+            state: { is_landed: s.landed, gear, vtol: E.dep((s.vtol ?? (s.landed || speed < 120)) ? 'DEPLOYED' : 'RETRACTED'), transformation: E.dep('RETRACTED') },
             settings: {
               ifcs_coupled: { enabled: true, active: s.coupled },
               ifcs_esp: { enabled: true, active: s.esp },
@@ -283,6 +283,13 @@ export function createMockGame() {
     v_toggle_landing_system: () => { s.gearDown = !s.gearDown; s.gearMoveUntil = Date.now() + 4000; },
     v_deploy_landing_system: () => { if (!s.gearDown) effects.v_toggle_landing_system(); },
     v_retract_landing_system: () => { if (s.gearDown) effects.v_toggle_landing_system(); },
+    v_vtol_toggle: () => { s.vtol = !s.vtol; },
+    v_open_all_doors: () => { s.doorsOpen = true; },
+    v_close_all_doors: () => { s.doorsOpen = false; },
+    v_toggle_all_doors: () => { s.doorsOpen = !s.doorsOpen; },
+    v_unlock_all_doors: () => { s.doorsUnlocked = true; },
+    v_lock_all_doors: () => { s.doorsUnlocked = false; },
+    v_toggle_all_doorlocks: () => { s.doorsUnlocked = !s.doorsUnlocked; },
     v_lights: () => { s.lights = !s.lights; },
     v_lights_on: () => { s.lights = true; },
     v_lights_off: () => { s.lights = false; },
@@ -366,17 +373,17 @@ export function startMockGame(port = 2943, { intervalMs = 50, log = console.log,
 // ---- fausse session (remplace la lecture de Game.log en mode --mock) : même interface que startGameLogWatcher
 const MOCK_BUILD = { version: '5.0.202.46035', changelist: '13284307', env: 'ptu-sc-alpha-500-13284307-13189109', shard: 'ptu_euw1b_13284307_042' };
 const MOCK_EVENTS = [ // tirés au hasard toutes les ~25 s ; noms de joueurs inventés
-  [T('Hornet Mk II (Anvil) destroyed · combat · by Nova_Wing', 'Hornet Mk II (Anvil) détruit · combat · par Nova_Wing'), 'info', 'ship', 'combat'],
-  [T('Gladius (Aegis) disabled · combat · by Raptor-7', 'Gladius (Aegis) neutralisé · combat · par Raptor-7'), 'info', 'ship', 'combat'],
-  [T('New Objective: Neutralize Reinforcements', 'Nouvel objectif : Neutraliser les renforts'), 'info', 'data'],
-  [T('Objective Complete: Neutralize Scouts', 'Objectif terminé : Neutraliser les éclaireurs'), 'ok', 'check'],
-  [T('Hangar Request Completed', 'Demande de hangar acceptée'), 'ok', 'ship'],
-  [T('Refinery Work Order completed at Port Tressler', 'Raffinage terminé à Port Tressler'), 'ok', 'reactor'],
-  [T('Arrow (Anvil) destroyed · collision', 'Arrow (Anvil) détruit · collision'), 'info', 'ship', 'combat'],
-  [T('Cutter (Drake) disabled · ejection', 'Cutter (Drake) neutralisé · éjection'), 'info', 'ship', 'combat'],
-  [T('Purchase: 10 × Medpen hemozal (CureLife) — 2,650 aUEC · Hospital Pharmacy', 'Achat : 10 × Medpen hemozal (CureLife) — 2 650 aUEC · Hospital Pharmacy'), 'info', 'coin'],
-  [T('Quantum arrival: Clio', 'Arrivée quantique : Clio'), 'ok', 'radar'],
-  [T('Received Blueprint: Hofstede-S1 Mining Laser', 'Plan reçu : Hofstede-S1 Mining Laser'), 'ok', 'data'],
+  [T('Hornet Mk II (Anvil) destroyed · combat · by Nova_Wing', 'Hornet Mk II (Anvil) détruit · combat · par Nova_Wing'), 'info', 'ship', 'ships'],
+  [T('Gladius (Aegis) disabled · combat · by Raptor-7', 'Gladius (Aegis) neutralisé · combat · par Raptor-7'), 'info', 'ship', 'ships'],
+  [T('New Objective: Neutralize Reinforcements', 'Nouvel objectif : Neutraliser les renforts'), 'info', 'data', 'contract'],
+  [T('Objective Complete: Neutralize Scouts', 'Objectif terminé : Neutraliser les éclaireurs'), 'ok', 'check', 'contract'],
+  [T('Hangar Request Completed', 'Demande de hangar acceptée'), 'ok', 'ship', 'travel'],
+  [T('Refinery Work Order completed at Port Tressler', 'Raffinage terminé à Port Tressler'), 'ok', 'reactor', 'money'],
+  [T('Arrow (Anvil) destroyed · collision', 'Arrow (Anvil) détruit · collision'), 'info', 'ship', 'ships'],
+  [T('Cutter (Drake) disabled · ejection', 'Cutter (Drake) neutralisé · éjection'), 'info', 'ship', 'ships'],
+  [T('Purchase: 10 × Medpen hemozal (CureLife) — 2,650 aUEC · Hospital Pharmacy', 'Achat : 10 × Medpen hemozal (CureLife) — 2 650 aUEC · Hospital Pharmacy'), 'info', 'coin', 'money'],
+  [T('Quantum arrival: Clio', 'Arrivée quantique : Clio'), 'ok', 'radar', 'travel'],
+  [T('Received Blueprint: Hofstede-S1 Mining Laser', 'Plan reçu : Hofstede-S1 Mining Laser'), 'ok', 'data', 'contract'],
 ];
 
 export function startMockSession({ intervalMs = 2000, onChange = () => {} } = {}) {
@@ -433,12 +440,12 @@ export function startMockSession({ intervalMs = 2000, onChange = () => {} } = {}
       injuries: [{ part: T('left arm', 'bras gauche'), key: 'left_arm', severity: T('minor', 'légère'), tier: 3, at: iso(20 * 60e3) }, { part: T('right leg', 'jambe droite'), key: 'right_leg', severity: T('moderate', 'modérée'), tier: 2, at: iso(12 * 60e3) }],
       breathing: { suffocating: false, depressurized: false, at: null },
       events: [
-        ev(T(`Connected to shard euw1b · no. ${info.shard.split('_').pop()}`, `Connecté à la shard euw1b · n° ${info.shard.split('_').pop()}`), 'ok', 'radar', 43 * 60e3),
-        ev(T('Contract Accepted: Elimination: Pirate Cell near Clio', 'Contrat accepté : Élimination : cellule pirate près de Clio'), 'info', 'data', 14 * 60e3),
-        ev(T('New Objective: Neutralize Scouts', 'Nouvel objectif : Neutraliser les éclaireurs'), 'info', 'data', 13 * 60e3),
-        ev(T('Objective Complete: Neutralize Scouts', 'Objectif terminé : Neutraliser les éclaireurs'), 'ok', 'check', 6 * 60e3),
-        ev(T('New Objective: Neutralize Hostile Targets', 'Nouvel objectif : Neutraliser les cibles hostiles'), 'info', 'data', 6 * 60e3 - 2000),
-        ev(T('Talon (Esperia) destroyed · combat · by Raptor-7', 'Talon (Esperia) détruit · combat · par Raptor-7'), 'info', 'ship', 3 * 60e3, 'combat'),
+        ev(T(`Connected to shard euw1b · no. ${info.shard.split('_').pop()}`, `Connecté à la shard euw1b · n° ${info.shard.split('_').pop()}`), 'ok', 'radar', 43 * 60e3, 'server'),
+        ev(T('Contract Accepted: Elimination: Pirate Cell near Clio', 'Contrat accepté : Élimination : cellule pirate près de Clio'), 'info', 'data', 14 * 60e3, 'contract'),
+        ev(T('New Objective: Neutralize Scouts', 'Nouvel objectif : Neutraliser les éclaireurs'), 'info', 'data', 13 * 60e3, 'contract'),
+        ev(T('Objective Complete: Neutralize Scouts', 'Objectif terminé : Neutraliser les éclaireurs'), 'ok', 'check', 6 * 60e3, 'contract'),
+        ev(T('New Objective: Neutralize Hostile Targets', 'Nouvel objectif : Neutraliser les cibles hostiles'), 'info', 'data', 6 * 60e3 - 2000, 'contract'),
+        ev(T('Talon (Esperia) destroyed · combat · by Raptor-7', 'Talon (Esperia) détruit · combat · par Raptor-7'), 'info', 'ship', 3 * 60e3, 'ships'),
         ev(T('Buccaneer (Drake) disabled · combat · by Pilot', 'Buccaneer (Drake) neutralisé · combat · par Pilote'), 'info', 'ship', 90e3, 'combat'),
       ],
       eventSeq: 0,
@@ -452,7 +459,7 @@ export function startMockSession({ intervalMs = 2000, onChange = () => {} } = {}
     const ph = qtPhase(), end = QT_START + QT_LEN;
     if (lastPhase < end && ph >= end) { // « Quantum Drive Arrived »
       state.nav = { ...state.nav, arrivedAt: state.logUpdatedAt };
-      state.events = [...state.events, ev(T(`Quantum arrival: ${state.nav.label}`, `Arrivée quantique : ${state.nav.label}`), 'ok', 'radar')].slice(-40);
+      state.events = [...state.events, ev(T(`Quantum arrival: ${state.nav.label}`, `Arrivée quantique : ${state.nav.label}`), 'ok', 'radar', 0, 'travel')].slice(-40);
     }
     if (lastPhase < QT_START && ph >= QT_START) state.nav = { ...state.nav, at: state.logUpdatedAt, arrivedAt: null };
     lastPhase = ph;
@@ -464,7 +471,7 @@ export function startMockSession({ intervalMs = 2000, onChange = () => {} } = {}
       const title = state.contract.title;
       state.missions = { ...state.missions, completed: state.missions.completed + 1, done: [...state.missions.done, { id: `demo-${ticks}`, title, at: state.logUpdatedAt }].slice(-5) };
       state.combat = { ...state.combat, shipKills: state.combat.shipKills + 1, lastKill: { ...state.combat.lastKill, at: state.logUpdatedAt } };
-      state.events = [...state.events, ev(T(`Contract Complete: ${title}`, `Contrat terminé : ${title}`), 'ok', 'data')].slice(-40);
+      state.events = [...state.events, ev(T(`Contract Complete: ${title}`, `Contrat terminé : ${title}`), 'ok', 'data', 0, 'contract')].slice(-40);
     }
     if (++ticks % 12 === 0) { // ~25 s
       const [text, level, icon, kind] = MOCK_EVENTS[Math.floor(Math.random() * MOCK_EVENTS.length)];

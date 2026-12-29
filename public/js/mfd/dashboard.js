@@ -12,6 +12,18 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 export const uidOf = (it) => (it.type === 'var' ? `var:${it.path}` : it.type);
 
+/** `page.swap` = [ancien, nouveau] : remplace une fois un widget par un autre, même place et même taille ; le reste est gardé. */
+function swapOnce(page, saved) {
+  const [from, to] = page.swap, key = `mfd.layout.swap.${page.id}`, tag = `${from}>${to}`;
+  if (localStorage.getItem(key) === tag) return saved;
+  localStorage.setItem(key, tag);
+  const old = saved.find((it) => it.type === from);
+  if (!old || saved.some((it) => it.type === to)) return saved;
+  old.type = to;
+  localStorage.setItem(KEY(page.id), JSON.stringify(saved));
+  return saved;
+}
+
 /** Disposition sauvegardée d'un onglet, ou null. Une sauvegarde faite avant la révision `page.rev` est abandonnée (une fois). */
 export function readSaved(page) {
   const revKey = `mfd.layout.rev.${page.id}`;
@@ -27,7 +39,8 @@ export function readSaved(page) {
   }
   try {
     const saved = JSON.parse(localStorage.getItem(KEY(page.id)) ?? 'null');
-    return Array.isArray(saved) ? saved : null;
+    if (!Array.isArray(saved)) return null;
+    return page.swap ? swapOnce(page, saved) : saved;
   } catch { return null; }
 }
 

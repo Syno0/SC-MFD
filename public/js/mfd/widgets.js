@@ -8,8 +8,9 @@ import {
 } from './format.js';
 import { SCTelemetry } from '../sc-telemetry.js';
 import { tile, gauge, iconBody, bind, ctx, na50 } from './ui.js';
-import { VEHICLE_WIDGETS, prettyVehicle, seatVehicle, splitName } from './widgets-vehicle.js';
-import { createFightLog } from './fightlog.js';
+import { VEHICLE_WIDGETS, parseSeat, prettyVehicle, seatVehicle, splitName } from './widgets-vehicle.js';
+import { createFightLog, FIGHT_CATS } from './fightlog.js';
+import { capByCat, createLogFilter, filterButton, openLogFilter } from './log-filter.js';
 import { QT, fmtDur, fmtDist, placeName } from './quantum.js';
 
 export { prettyVehicle };
@@ -19,8 +20,9 @@ const SEAT_WORDS = { pilot: T('Pilot', 'Pilote'), copilot: T('Copilot', 'Copilot
   passenger: T('Passenger', 'Passager'), driver: T('Driver', 'Conducteur'), remote: T('Remote', 'À distance'), left: T('Left', 'gauche'), right: T('Right', 'droite'), front: T('Front', 'avant'), rear: T('Rear', 'arrière'),
   top: T('Upper', 'haut'), bottom: T('Lower', 'bas'), upper: T('Upper', 'haut'), lower: T('Lower', 'bas'), bed: T('Bed', 'Couchette'), station: 'Station', operator: T('Operator', 'Opérateur') };
 export function prettySeat(raw = '') {
-  let s = raw.replace(/_\d{6,}$/, '');
-  const m = /(?:^|_)Seat(?:Dashboard)?(?:_(.*))?$/i.exec(s);
+  const { post } = parseSeat(raw);
+  let s = post ?? raw.replace(/_\d{6,}$/, '');
+  const m = post ? null : /(?:^|_)Seat(?:Dashboard)?(?:_(.*))?$/i.exec(s);
   if (m) s = m[1] || T('Seat', 'Siège');
   return s.split('_').filter(Boolean).map((w) => SEAT_WORDS[w.toLowerCase()] ?? w).join(' ');
 }
@@ -88,14 +90,29 @@ export function computeConditions(f) {
 }
 
 // ---------------------------------------------------------------- journal (alimenté en continu, même masqué)
+/** Catégories des filtres = `kind` des événements de gamelog.js, plus celles tirées de la télémétrie. */
+const JOURNAL_CATS = {
+  char: [T('Character', 'Personnage'), T('spawn, death, seats, EVA', 'apparition, mort, postes, EVA')],
+  health: [T('Health & conditions', 'Santé et conditions'), T('thirst, oxygen, atmosphere, treatment…', 'soif, oxygène, atmosphère, soins…')],
+  injury: [T('Injuries', 'Blessures'), T('limb injured, treatment tier', 'zone touchée, niveau de soins')],
+  combat: [T('Combat', 'Combat'), T('your kills, your death, attackers', 'tes victimes, ta mort, tireurs')],
+  ships: [T('Other ships destroyed', 'Autres vaisseaux détruits'), T('destroyed or disabled nearby', 'détruits ou neutralisés à proximité')],
+  contract: [T('Contracts', 'Contrats'), T('contracts, objectives, blueprints', 'contrats, objectifs, plans')],
+  travel: [T('Travel', 'Déplacements'), T('quantum, hangar, tram, private property', 'quantum, hangar, tram, propriété privée')],
+  ship: [T('Ship', 'Vaisseau'), T('boarding, piloting, insurance', 'embarquement, pilotage, assurance')],
+  money: [T('Purchases & loot', 'Achats et butin'), T('shops, transactions, items, refinery', 'boutiques, transactions, objets, raffinerie')],
+  server: [T('Server', 'Serveur'), T('connection and disconnection', 'connexion et déconnexion')],
+  other: [T('Other notifications', 'Autres notifications'), T('any other game message', 'tout autre message du jeu')],
+};
+const JOURNAL_MAX = 50; // événements gardés par catégorie
 export const Journal = {
   items: [], version: 0, _prev: null, _nextId: 1, _subs: new Set(),
   /** t : date de l'événement (événements du Game.log) ; la liste reste triée du plus récent au plus ancien. */
-  push(text, level = 'info', ic = 'log', t = new Date()) {
-    const item = { id: this._nextId++, t, text, level, icon: ic };
+  push(cat, text, level = 'info', ic = 'log', t = new Date()) {
+    const item = { id: this._nextId++, t, cat: JOURNAL_CATS[cat] ? cat : 'other', text, level, icon: ic };
     const i = this.items.findIndex((x) => x.t <= t);
     if (i < 0) this.items.push(item); else this.items.splice(i, 0, item);
-    this.items.length = Math.min(this.items.length, 50);
+    this.items = capByCat(this.items, JOURNAL_MAX);
     this._changed();
   },
   dismiss(id) { this.items = this.items.filter((i) => i.id !== id); this._changed(); },
@@ -114,7 +131,7 @@ export const Journal = {
       const d = EV[`ACTOR_${k}`] ?? EV[k];
       let text = d?.[0] ?? T(`Event: ${k}`, `Événement : ${k}`);
       if (k.endsWith('ENTER_SEAT') && f?.vehicle?.state?.name) text += ` — ${prettyVehicle(f.vehicle.state)}`;
-      this.push(text, d?.[1] ?? 'info', d?.[2] ?? 'log');
+      this.push(d ? 'char' : 'other', text, d?.[1] ?? 'info', d?.[2] ?? 'log');
     }
     const a = f?.actor;
     if (!a) return;
@@ -125,11 +142,11 @@ export const Journal = {
     };
     const p = this._prev;
     if (p) {
-      if (cur.loco !== p.loco && cur.loco === 'ACTOR_LOCOMOTION_STATE_EVA') this.push(T('EVA started', 'Sortie en EVA'), 'info', 'eva');
-      if (cur.air !== p.air) this.push(cur.air ? T('Breathable atmosphere', 'Atmosphère respirable') : T('Unbreathable atmosphere', 'Atmosphère irrespirable'), cur.air ? 'ok' : 'warn', 'lungs');
+      if (cur.loco !== p.loco && cur.loco === 'ACTOR_LOCOMOTION_STATE_EVA') this.push('char', T('EVA started', 'Sortie en EVA'), 'info', 'eva');
+      if (cur.air !== p.air) this.push('health', cur.air ? T('Breathable atmosphere', 'Atmosphère respirable') : T('Unbreathable atmosphere', 'Atmosphère irrespirable'), cur.air ? 'ok' : 'warn', 'lungs');
       for (const [id, c] of cur.conds) {
         const was = p.conds.get(id);
-        if (!was || (was.level !== 'crit' && c.level === 'crit')) this.push(`${c.name}${c.value ? ' (' + c.value + ')' : ''}`, c.level, c.icon);
+        if (!was || (was.level !== 'crit' && c.level === 'crit')) this.push('health', `${c.name}${c.value ? ' (' + c.value + ')' : ''}`, c.level, c.icon);
       }
     }
     this._prev = cur;
@@ -139,6 +156,32 @@ export const Journal = {
 
 /** Journal de combat (widget `fightlog`), alimenté par app.js. */
 export const FightLog = createFightLog({ weaponName: (n) => splitName(n).model });
+
+const journalFilter = createLogFilter('journal', T('Event Log: what to show', 'Journal : quoi afficher'), JOURNAL_CATS);
+const fightFilter = createLogFilter('fightlog', T('Combat Events: what to show', 'Journal de combat : quoi afficher'), FIGHT_CATS);
+
+/** Tuile de journal : Effacer, engrenage des filtres, liste. `row(item)` → HTML d'une ligne ; `empty` : texte si rien à montrer. */
+function logTile(el, { log, filter, title, listClass = '', row, empty }) {
+  el.innerHTML = `<div class="tile list-tile"><div class="tile-label"><span>${title}</span>
+    <span class="log-btns"><button class="mini-btn" type="button" data-clear>${T('Clear', 'Effacer')}</button>${filterButton()}</span></div><ul class="list ${listClass}" data-l></ul></div>`;
+  const ul = el.querySelector('[data-l]'), cog = el.querySelector('[data-filter]');
+  let ver = null;
+  el.querySelector('[data-clear]').addEventListener('click', () => log.clear());
+  cog.addEventListener('click', () => openLogFilter(filter));
+  const render = () => {
+    const v = `${log.version}|${filter.version}`;
+    if (v === ver) return;
+    ver = v;
+    cog.classList.toggle('on', filter.active);
+    const items = log.items.filter((i) => filter.shows(i.cat)).slice(0, 80);
+    ul.innerHTML = items.map(row).join('')
+      || `<li class="empty">${log.items.length ? T('Recent events are hidden by your filters', 'Événements récents masqués par tes filtres') : empty}</li>`;
+  };
+  el.classList.add('no-stale');
+  const offs = [log.subscribe(render), filter.subscribe(render)];
+  render();
+  return { update: render, destroy() { for (const off of offs) off(); } };
+}
 
 // ---------------------------------------------------------------- silhouette
 // Squelette « radiographie » du jeu : public/img/skeleton.png (os + contour) et skeleton-fill.png (corps plein), images à
@@ -342,10 +385,11 @@ export const WIDGETS = {
         update(f) {
           const role = SCTelemetry.short(getPath(f, 'actor.state.crew_role'));
           const seat = getPath(f, 'actor.state.seat_name');
-          const veh = prettyVehicle(f?.vehicle?.state);
-          setText(b.v, role && role !== 'UNSPECIFIED' ? enumFr(role) : seat ? T('On board', 'À bord') : T('None', 'Aucun'));
+          const veh = prettyVehicle(f?.vehicle?.state), known = role && role !== 'UNSPECIFIED', post = parseSeat(seat).post;
+          setText(b.v, known ? enumFr(role) : post ? prettySeat(seat) : seat ? T('On board', 'À bord') : T('None', 'Aucun'));
           const om = SCTelemetry.short(getPath(f, 'actor.state.operator_mode'));
-          const mode = om && !['UNSPECIFIED', 'INACTIVE'].includes(om) ? T(`${enumFr(om)} mode`, `Mode ${enumFr(om).toLowerCase()}`) : null;
+          // rôle vide = valeurs provisoires du jeu à l'installation (mode MINING dans n'importe quel vaisseau) : mode ignoré
+          const mode = known && om && !['UNSPECIFIED', 'INACTIVE'].includes(om) ? T(`${enumFr(om)} mode`, `Mode ${enumFr(om).toLowerCase()}`) : null;
           setText(b.s, [seat ? prettySeat(seat) : null, veh, mode].filter(Boolean).join(' · '));
           b.s.title = seat ?? '';
           setLevel(el, seat ? 'info' : 'off');
@@ -459,52 +503,29 @@ export const WIDGETS = {
   journal: {
     title: T('Event Log', 'Journal'), icon: 'log', paths: ['events'], size: [6, 6], min: [3, 3],
     create(el) {
-      el.innerHTML = `<div class="tile list-tile"><div class="tile-label">${T('Event Log', 'Journal')}
-        <button class="mini-btn" type="button" data-clear>${T('Clear', 'Effacer')}</button></div><ul class="list" data-l></ul></div>`;
-      const ul = el.querySelector('[data-l]');
-      let ver = -1;
-      el.querySelector('[data-clear]').addEventListener('click', () => Journal.clear());
-      ul.addEventListener('click', (e) => {
+      const hhmm = (d) => d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      const inst = logTile(el, {
+        log: Journal, filter: journalFilter, title: T('Event Log', 'Journal'), empty: T('No notifications', 'Aucune notification'),
+        row: (i) => `<li class="item" data-level="${i.level}">
+          <span class="item-icon">${icon(i.icon)}</span><span class="item-text">${esc(i.text)}<small>${hhmm(i.t)}</small></span>
+          <button class="x-btn" type="button" data-dismiss="${i.id}" aria-label="${T('Dismiss', 'Retirer')}">${icon('close')}</button></li>`,
+      });
+      el.querySelector('[data-l]').addEventListener('click', (e) => {
         const b = e.target.closest('[data-dismiss]');
         if (b) Journal.dismiss(Number(b.dataset.dismiss));
       });
-      const hhmm = (d) => d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      const render = () => {
-          if (Journal.version === ver) return;
-          ver = Journal.version;
-          ul.innerHTML = Journal.items.length ? Journal.items.map((i) => `<li class="item" data-level="${i.level}">
-              <span class="item-icon">${icon(i.icon)}</span><span class="item-text">${esc(i.text)}<small>${hhmm(i.t)}</small></span>
-              <button class="x-btn" type="button" data-dismiss="${i.id}" aria-label="${T('Dismiss', 'Retirer')}">${icon('close')}</button></li>`).join('')
-            : T('<li class="empty">No notifications</li>', '<li class="empty">Aucune notification</li>');
-      };
-      el.classList.add('no-stale');
-      const off = Journal.subscribe(render);
-      render();
-      return { update: render, destroy: off };
+      return inst;
     },
   },
 
   // ---- journal réservé au combat (fightlog.js), alimenté en continu même masqué
   fightlog: {
     title: T('Combat Events', 'Journal de combat'), icon: 'crosshair', paths: [], size: [7, 6], min: [4, 3],
-    create(el) {
-      el.innerHTML = `<div class="tile list-tile"><div class="tile-label">${T('Combat Events', 'Journal de combat')}
-        <button class="mini-btn" type="button" data-clear>${T('Clear', 'Effacer')}</button></div><ul class="list fight-list" data-l></ul></div>`;
-      const ul = el.querySelector('[data-l]');
-      let ver = -1;
-      el.querySelector('[data-clear]').addEventListener('click', () => FightLog.clear());
-      const render = () => {
-        if (FightLog.version === ver) return;
-        ver = FightLog.version;
-        ul.innerHTML = FightLog.items.length ? FightLog.items.map((i) => `<li class="item" data-level="${i.level}"><span class="item-icon">${icon(i.icon)}</span>
-            <span class="item-text">${esc(i.text)}${i.key === 'hit' && i.n > 1 ? ` × ${i.n}` : ''}</span><time>${new Date(i.t).toLocaleTimeString(LOCALE)}</time></li>`).join('')
-          : T('<li class="empty">No combat events</li>', '<li class="empty">Aucun événement de combat</li>');
-      };
-      el.classList.add('no-stale');
-      const off = FightLog.subscribe(render);
-      render();
-      return { update: render, destroy: off };
-    },
+    create: (el) => logTile(el, {
+      log: FightLog, filter: fightFilter, title: T('Combat Events', 'Journal de combat'), listClass: 'fight-list', empty: T('No combat events', 'Aucun événement de combat'),
+      row: (i) => `<li class="item" data-level="${i.level}"><span class="item-icon">${icon(i.icon)}</span>
+        <span class="item-text">${esc(i.text)}${i.key === 'hit' && i.n > 1 ? ` × ${i.n}` : ''}</span><time>${new Date(i.t).toLocaleTimeString(LOCALE)}</time></li>`,
+    }),
   },
 
   // ---- session de jeu : lue dans Game.log par le pont (pas dans la télémétrie), donc mise à jour même sans frame
@@ -555,7 +576,7 @@ export const WIDGETS = {
           loc || s.transit ? 'info' : 'off');
         if (hier.length) cell.location.parentElement.title = hier.join(' › ');
         // télémétrie : véhicule, sinon siège occupé ; repli Game.log : à bord (canal du vaisseau), aux commandes / dernier piloté
-        const tv = prettyVehicle(f.vehicle?.state) || seatVehicle(f.actor?.state?.seat_name);
+        const tv = prettyVehicle(f.vehicle?.state) || seatVehicle(f.actor?.state?.seat_name, ctx.sc?.session)?.name;
         const sh = tv ? T(`On board: ${tv}`, `À bord : ${tv}`) : s.aboard ? T(`On board: ${s.aboard.name}`, `À bord : ${s.aboard.name}`) : s.ship ? `${s.ship.piloting ? T('Piloting: ', 'Aux commandes : ') : T('Last piloted: ', 'Dernier piloté : ')}${s.ship.name}` : null;
         put('ship', sh, tv || s.aboard || s.ship?.piloting ? 'info' : 'off');
         const shardNo = srv?.shard?.split('_').pop();

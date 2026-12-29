@@ -64,13 +64,14 @@ export const freshState = (file, branch) => ({
   // groupe : ids suivis par les marqueurs de groupe (soi compris), noms connus, dernière activité par membre
   party: { ids: [], names: {}, activity: [] },
   transit: null,          // {at} : à bord d'un tram / ascenseur
-  events: [],             // [{id, at, text, level, icon}] pour le Journal (les plus récents à la fin)
+  events: [],             // [{id, at, text, level, icon, kind}] pour le Journal (les plus récents à la fin)
   eventSeq: 0,
 });
 
 const ts = (line) => line.match(/^<(\d{4}-\d\d-\d\dT[\d:.]+Z)>/)?.[1] ?? null;
 
-/** kind 'combat' : repris aussi par le journal de combat de la page. */
+/** kind : catégorie des filtres de la page (JOURNAL_CATS dans widgets.js ; absent = « Autres »).
+ *  'combat', 'ships' (vaisseaux des autres) et 'injury' sont repris aussi par le journal de combat (fightlog.js). */
 function addEvent(s, line, text, level = 'info', icon = 'log', kind = undefined) {
   const last = s.events.at(-1), at = ts(line);
   if (last && last.text === text && Math.abs(Date.parse(at) - Date.parse(last.at)) < 3000) return; // doublon rapproché
@@ -90,7 +91,7 @@ const MAKERS = {
 const spaced = (t) => t.replace(/_/g, ' ').replace(/([a-z])([A-Z0-9])/g, '$1 $2').replace(/\s+/g, ' ').trim();
 export function prettyShip(cls) {
   if (!cls) return '?';
-  const [maker, ...rest] = cls.split('_');
+  const [maker, ...rest] = cls.replace(/_GS$/, '').split('_'); // _GS : suffixe interne (Constellation refaite)
   return MAKERS[maker] ? `${spaced(rest.join('_'))} (${MAKERS[maker]})` : spaced(cls);
 }
 const cap = (w) => w.charAt(0).toUpperCase() + w.slice(1);
@@ -205,7 +206,7 @@ function contractEnded(s, line, id, state, title = null) {
   if (id) s.contracts = { ...s.contracts, [id]: { title: name, ended: true } };
   if (current) s.contract = { ...c, title: name, state, endedAt: at };
   if (state === 'complete') s.missions = { ...s.missions, done: [...s.missions.done, { id: id ?? at, title: name, at }].slice(-5) };
-  addEvent(s, line, T(`Contract ${END_FR[state] ?? state}${name ? ': ' + name : ''}`, `Contrat ${END_FR[state] ?? state}${name ? ' : ' + name : ''}`), state === 'complete' ? 'ok' : 'warn', 'data');
+  addEvent(s, line, T(`Contract ${END_FR[state] ?? state}${name ? ': ' + name : ''}`, `Contrat ${END_FR[state] ?? state}${name ? ' : ' + name : ''}`), state === 'complete' ? 'ok' : 'warn', 'data', 'contract');
   return true;
 }
 function missionEnded(s, line, id, state) {
@@ -275,7 +276,7 @@ export function parseLine(s, line) {
     s.loading = false;
     s.party = { ...s.party, ids: [] };
     s.joins++;
-    addEvent(s, line, `${T('Connected to shard', 'Connecté à la shard')} ${region ?? '?'} · ${T('no.', 'n°')} ${shard?.split('_').pop() ?? '?'}`, 'ok', 'radar');
+    addEvent(s, line, `${T('Connected to shard', 'Connecté à la shard')} ${region ?? '?'} · ${T('no.', 'n°')} ${shard?.split('_').pop() ?? '?'}`, 'ok', 'radar', 'server');
     return true;
   }
   if (line.includes('<Update Shard Id>') && (m = line.match(/New Shard Id: ([\w-]+)/)) && s.server && s.server.shard !== m[1]) {
@@ -287,7 +288,7 @@ export function parseLine(s, line) {
   if (line.includes('<Channel Disconnected>') && !line.includes('SC_Frontend')) {
     s.phase = 'disconnected';
     s.disconnect = { at: ts(line), reason: line.match(/reason="([^"]*)"/)?.[1] ?? null };
-    addEvent(s, line, `${T('Disconnected from server', 'Déconnecté du serveur')}${s.disconnect.reason ? ' — ' + s.disconnect.reason : ''}`, 'warn', 'alert');
+    addEvent(s, line, `${T('Disconnected from server', 'Déconnecté du serveur')}${s.disconnect.reason ? ' — ' + s.disconnect.reason : ''}`, 'warn', 'alert', 'server');
     return true;
   }
 
@@ -305,22 +306,22 @@ export function parseLine(s, line) {
     if ((m = text.match(/^Entered (.+?) Jurisdiction/i))) { s.zone = { ...z, jurisdiction: m[1], at }; return true; }
     if (/^Entering Private Property/i.test(text)) {
       s.zone = { ...z, private: true, at };
-      addEvent(s, line, T('Entering Private Property', 'Entrée sur une propriété privée'), 'warn', 'shield');
+      addEvent(s, line, T('Entering Private Property', 'Entrée sur une propriété privée'), 'warn', 'shield', 'travel');
       return true;
     }
     if (/^Leaving Private Property/i.test(text)) {
       s.zone = { ...z, private: false, at };
-      addEvent(s, line, T('Leaving Private Property', 'Sortie de la propriété privée'), 'info', 'shield');
+      addEvent(s, line, T('Leaving Private Property', 'Sortie de la propriété privée'), 'info', 'shield', 'travel');
       return true;
     }
     if ((m = text.match(/^Quantum Travel Calibration (Started|Complete) By (.+)$/i))) {
       const done = m[1].toLowerCase() === 'complete', who = m[2].trim();
       if (who === s.handle) return false;
       partyActivity(s, line, who, done ? T('Quantum calibration complete', 'Calibrage quantique terminé') : T('Calibrating quantum travel', 'Calibre un saut quantique'), done);
-      addEvent(s, line, done ? T(`${who}: quantum calibration complete`, `${who} : calibrage quantique terminé`) : T(`${who}: calibrating quantum travel`, `${who} : calibre un saut quantique`), done ? 'ok' : 'info', 'radar');
+      addEvent(s, line, done ? T(`${who}: quantum calibration complete`, `${who} : calibrage quantique terminé`) : T(`${who}: calibrating quantum travel`, `${who} : calibre un saut quantique`), done ? 'ok' : 'info', 'radar', 'travel');
       return true;
     }
-    if (/^Transaction Complete/i.test(text)) { addEvent(s, line, T('Transaction Complete', 'Transaction effectuée'), 'ok', 'coin'); return true; }
+    if (/^Transaction Complete/i.test(text)) { addEvent(s, line, T('Transaction Complete', 'Transaction effectuée'), 'ok', 'coin', 'money'); return true; }
     // sur la PTU les titres sont souvent vides (textes non localisés) : on garde l'événement sans titre
     if ((m = text.match(/^Contract (Accepted|Complete|Completed|Failed|Abandoned|Withdrawn|Shared)\b:?\s*(.*)$/i))) {
       const word = m[1].toLowerCase(), title = m[2].replace(/^:\s*/, '').trim() || null;
@@ -330,7 +331,7 @@ export function parseLine(s, line) {
         if (id) s.contracts = Object.fromEntries([...Object.entries(s.contracts).filter(([k]) => k !== id), [id, { title, ended: false }]].slice(-50));
         s.contract = { missionId: id, title, state: 'active', objective: null, acceptedAt: at, endedAt: null, progress: null };
         syncProgress(s);
-        addEvent(s, line, `${T('Contract', 'Contrat')} ${word === 'shared' ? T('Shared', 'partagé') : T('Accepted', 'accepté')}${tail}`, 'info', 'data');
+        addEvent(s, line, `${T('Contract', 'Contrat')} ${word === 'shared' ? T('Shared', 'partagé') : T('Accepted', 'accepté')}${tail}`, 'info', 'data', 'contract');
       } else {
         const state = word.startsWith('complete') ? 'complete' : word === 'failed' ? 'failed' : 'abandoned';
         s.contract ??= { missionId: id, title, state: 'active', objective: null, acceptedAt: null, endedAt: null, progress: null };
@@ -341,12 +342,12 @@ export function parseLine(s, line) {
     if ((m = text.match(/^New Objective\b:?\s*(.*)$/i))) {
       const obj = m[1].replace(/^:\s*/, '').trim();
       if (obj && s.contract?.state === 'active') s.contract = { ...s.contract, objective: obj };
-      addEvent(s, line, obj ? T(`New Objective: ${obj}`, `Nouvel objectif : ${obj}`) : T('New Objective', 'Nouvel objectif'), 'info', 'data');
+      addEvent(s, line, obj ? T(`New Objective: ${obj}`, `Nouvel objectif : ${obj}`) : T('New Objective', 'Nouvel objectif'), 'info', 'data', 'contract');
       return true;
     }
     if ((m = text.match(/^Objective Complete\b:?\s*(.*)$/i))) {
       const obj = m[1].replace(/^:\s*/, '').trim();
-      addEvent(s, line, obj ? T(`Objective Complete: ${obj}`, `Objectif terminé : ${obj}`) : T('Objective Complete', 'Objectif terminé'), 'ok', 'check');
+      addEvent(s, line, obj ? T(`Objective Complete: ${obj}`, `Objectif terminé : ${obj}`) : T('Objective Complete', 'Objectif terminé'), 'ok', 'check', 'contract');
       return true;
     }
     if (!text) return false;
@@ -355,7 +356,7 @@ export function parseLine(s, line) {
       const partFr = BODY[part.toLowerCase()] ?? part.toLowerCase(), tier = Number(m[3]);
       s.injuries = [...s.injuries.filter((i) => i.part !== partFr), { part: partFr, key: bodyKey(part.toLowerCase()), severity, tier, at }];
       addEvent(s, line, T(`${rawSev ? cap(rawSev.toLowerCase()) + ' ' : ''}Injury: ${partFr} · Tier ${tier} Treatment Required`, `Blessure${severity ? ' ' + severity : ''} : ${partFr} · soins de niveau ${tier}`),
-        tier <= 1 || /^(major|severe|critical)$/i.test(rawSev ?? '') ? 'crit' : 'warn', 'health', 'combat');
+        tier <= 1 || /^(major|severe|critical)$/i.test(rawSev ?? '') ? 'crit' : 'warn', 'health', 'injury');
       return true;
     }
     if ((m = text.match(/^You have (joined|left) (?:the )?channel '(.+?)(?: : (.+?))?'\.?$/i))) {
@@ -363,15 +364,15 @@ export function parseLine(s, line) {
       if (joined) s.aboard = { name, owner, at };
       else if (s.aboard?.name === name) s.aboard = null;
       const of = owner && owner !== s.handle ? T(` (${owner}'s ship)`, ` (vaisseau de ${owner})`) : '';
-      addEvent(s, line, `${joined ? T('On board: ', 'À bord : ') : T('Disembarked: ', 'Débarqué : ')}${name}${of}`, 'info', 'ship');
+      addEvent(s, line, `${joined ? T('On board: ', 'À bord : ') : T('Disembarked: ', 'Débarqué : ')}${name}${of}`, 'info', 'ship', 'ship');
       return true;
     }
-    if (/^Joined hangar queue/i.test(text)) { addEvent(s, line, T('Joined hangar queue', 'En file d’attente pour un hangar'), 'info', 'ship'); return true; }
-    if ((m = text.match(/^Received Blueprint: (.+)/i))) { addEvent(s, line, T(`Received Blueprint: ${m[1]}`, `Plan reçu : ${m[1]}`), 'ok', 'data'); return true; }
-    if (/Emergency Services/i.test(text)) { addEvent(s, line, T('Emergency Services on the way', 'Secours en route'), 'crit', 'health'); return true; }
-    if (/^Hangar Request Completed/i.test(text)) { addEvent(s, line, T('Hangar Request Completed', 'Demande de hangar acceptée'), 'ok', 'ship'); return true; }
+    if (/^Joined hangar queue/i.test(text)) { addEvent(s, line, T('Joined hangar queue', 'En file d’attente pour un hangar'), 'info', 'ship', 'travel'); return true; }
+    if ((m = text.match(/^Received Blueprint: (.+)/i))) { addEvent(s, line, T(`Received Blueprint: ${m[1]}`, `Plan reçu : ${m[1]}`), 'ok', 'data', 'contract'); return true; }
+    if (/Emergency Services/i.test(text)) { addEvent(s, line, T('Emergency Services on the way', 'Secours en route'), 'crit', 'health', 'health'); return true; }
+    if (/^Hangar Request Completed/i.test(text)) { addEvent(s, line, T('Hangar Request Completed', 'Demande de hangar acceptée'), 'ok', 'ship', 'travel'); return true; }
     if ((m = text.match(/Refinery Work Order has been Completed at (.+)/i))) {
-      addEvent(s, line, T(`Refinery Work Order completed at ${m[1]}`, `Raffinage terminé à ${m[1]}`), 'ok', 'reactor');
+      addEvent(s, line, T(`Refinery Work Order completed at ${m[1]}`, `Raffinage terminé à ${m[1]}`), 'ok', 'reactor', 'money');
       return true;
     }
     addEvent(s, line, text, 'info', 'log'); // autre notification : telle quelle
@@ -435,7 +436,7 @@ export function parseLine(s, line) {
   }
   if (line.includes('<MissionShared>') && (m = line.match(/ownerId\[(\d+)\]/))) {
     const who = s.party.names[m[1]];
-    addEvent(s, line, who ? T(`${who} shared a contract`, `${who} partage un contrat`) : T('A party member shared a contract', 'Un membre du groupe partage un contrat'), 'info', 'data');
+    addEvent(s, line, who ? T(`${who} shared a contract`, `${who} partage un contrat`) : T('A party member shared a contract', 'Un membre du groupe partage un contrat'), 'info', 'data', 'contract');
     return true;
   }
   // nom d'un joueur repéré avec son id (ex. « user [Kyriale][204698927297] ») : nomme les membres du groupe
@@ -448,14 +449,14 @@ export function parseLine(s, line) {
   if (line.includes('<Update Container Items Add New Item>') && s.handle && line.includes(`Player '${s.handle}'`)
     && (m = line.match(/adding (\d+) stack\(s\).*Class\[([^\]]+)\]/))) {
     const n = Number(m[1]);
-    addEvent(s, line, `${T('Picked up: ', 'Ramassé : ')}${n > 1 ? n + ' × ' : ''}${prettyItem(m[2])}`, 'info', 'data');
+    addEvent(s, line, `${T('Picked up: ', 'Ramassé : ')}${n > 1 ? n + ' × ' : ''}${prettyItem(m[2])}`, 'info', 'data', 'money');
     return true;
   }
   if (line.includes('carriage> [TRANSPORT] Player ') && s.handle && line.includes(`Player ${s.handle}[`)) {
     const inn = line.includes('<Player entered carriage>');
     if (!!s.transit === inn) return false;
     s.transit = inn ? { at: ts(line) } : null;
-    addEvent(s, line, inn ? T('Boarded the tram / elevator', 'À bord du tram / de l’ascenseur') : T('Left the tram / elevator', 'Descendu du tram / de l’ascenseur'), 'info', 'ship');
+    addEvent(s, line, inn ? T('Boarded the tram / elevator', 'À bord du tram / de l’ascenseur') : T('Left the tram / elevator', 'Descendu du tram / de l’ascenseur'), 'info', 'ship', 'travel');
     return true;
   }
 
@@ -500,7 +501,7 @@ export function parseLine(s, line) {
     const by = mine ? T(' · by you', ' · par toi') : killerId === owner || !killer || killer === 'none' ? '' : T(` · by ${killer}`, ` · par ${killer}`);
     const what = level === '1' ? T('disabled', 'neutralisé') : T('destroyed', 'détruit');
     addEvent(s, line, `${own ? T('Your ship: ', 'Ton vaisseau : ') : ''}${prettyShip(cls)} ${what} · ${cause}${by}`,
-      own ? 'crit' : mine ? 'ok' : 'info', own ? 'alert' : mine ? 'crosshair' : 'ship', 'combat');
+      own ? 'crit' : mine ? 'ok' : 'info', own ? 'alert' : mine ? 'crosshair' : 'ship', own || mine ? 'combat' : 'ships');
     return true;
   }
 
@@ -539,7 +540,7 @@ export function parseLine(s, line) {
     // la ligne dit quelles zones ont été opérées (« leftArm: true ») ; les autres restent blessées
     const healed = [...line.matchAll(/\b(head|torso|leftArm|rightArm|leftLeg|rightLeg): true\b/g)].map((x) => x[1].replace(/[A-Z]/, (c) => `_${c.toLowerCase()}`));
     s.injuries = s.injuries.filter((i) => !healed.includes(i.key));
-    addEvent(s, line, T('Treated in med bed', 'Soigné au lit médical'), 'ok', 'health');
+    addEvent(s, line, T('Treated in med bed', 'Soigné au lit médical'), 'ok', 'health', 'health');
     return true;
   }
 
@@ -561,7 +562,7 @@ export function parseLine(s, line) {
       const cls = stripId(m[1]);
       if (s.ship?.piloting && s.ship.cls === cls) return false;
       s.ship = { cls, name: prettyShip(cls), piloting: true, at: ts(line) };
-      addEvent(s, line, T(`Piloting: ${s.ship.name}`, `Aux commandes : ${s.ship.name}`), 'info', 'ship');
+      addEvent(s, line, T(`Piloting: ${s.ship.name}`, `Aux commandes : ${s.ship.name}`), 'info', 'ship', 'ship');
       return true;
     }
     if ((m = line.match(/releasing control token for '([^']+)'/))) { // seule ligne présente en 4.10
@@ -576,7 +577,7 @@ export function parseLine(s, line) {
   // ---- arrivée du voyage quantique
   if (line.includes('<Quantum Drive Arrived')) {
     s.nav = { ...(s.nav ?? { destination: null, label: null, start: null, fuel: null, at: null }), arrivedAt: ts(line) };
-    addEvent(s, line, `${T('Quantum arrival', 'Arrivée quantique')}${s.nav.label ? T(': ', ' : ') + s.nav.label : ''}`, 'ok', 'radar');
+    addEvent(s, line, `${T('Quantum arrival', 'Arrivée quantique')}${s.nav.label ? T(': ', ' : ') + s.nav.label : ''}`, 'ok', 'radar', 'travel');
     return true;
   }
 
@@ -586,7 +587,7 @@ export function parseLine(s, line) {
     if (s.breathing[key] === on) return false;
     s.breathing = { ...s.breathing, [key]: on, at: ts(line) };
     const what = key === 'suffocating' ? T('Asphyxiation', 'Suffocation') : T('Depressurization', 'Dépressurisation');
-    addEvent(s, line, on ? T(`${what}!`, `${what} !`) : T(`${what} over`, `Fin de ${what.toLowerCase()}`), on ? 'crit' : 'ok', 'lungs');
+    addEvent(s, line, on ? T(`${what}!`, `${what} !`) : T(`${what} over`, `Fin de ${what.toLowerCase()}`), on ? 'crit' : 'ok', 'lungs', 'health');
     return true;
   }
 
@@ -600,17 +601,17 @@ export function parseLine(s, line) {
     if (!p || p.shopId !== m[1]) return false;
     s.pendingBuy = null;
     const what = `${p.qty > 1 ? p.qty + ' × ' : ''}${p.item}`;
-    if (m[2] !== 'Success') { addEvent(s, line, T(`Purchase declined: ${what}`, `Achat refusé : ${what}`), 'warn', 'coin'); return true; }
+    if (m[2] !== 'Success') { addEvent(s, line, T(`Purchase declined: ${what}`, `Achat refusé : ${what}`), 'warn', 'coin', 'money'); return true; }
     const { shopId, ...buy } = p;
     s.purchases = { total: s.purchases.total + p.price, count: s.purchases.count + 1, last: [{ ...buy, at: ts(line) }, ...s.purchases.last].slice(0, 6) };
-    addEvent(s, line, T(`Purchase: ${what} — ${fmtAuec(p.price)} · ${p.shop}`, `Achat : ${what} — ${fmtAuec(p.price)} · ${p.shop}`), 'info', 'coin');
+    addEvent(s, line, T(`Purchase: ${what} — ${fmtAuec(p.price)} · ${p.shop}`, `Achat : ${what} — ${fmtAuec(p.price)} · ${p.shop}`), 'info', 'coin', 'money');
     return true;
   }
 
   // ---- assurance
-  if (line.includes('New Insurance Claim Request')) { addEvent(s, line, T('Insurance claim submitted', 'Réclamation d’assurance déposée'), 'info', 'ship'); return true; }
+  if (line.includes('New Insurance Claim Request')) { addEvent(s, line, T('Insurance claim submitted', 'Réclamation d’assurance déposée'), 'info', 'ship', 'ship'); return true; }
   if (line.includes('<CWallet::RmMulticastOnProcessClaimCallback> Claim Complete')) {
-    addEvent(s, line, T('Insurance claim complete', 'Réclamation d’assurance traitée'), 'ok', 'ship');
+    addEvent(s, line, T('Insurance claim complete', 'Réclamation d’assurance traitée'), 'ok', 'ship', 'ship');
     return true;
   }
   return false;

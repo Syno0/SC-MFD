@@ -60,22 +60,31 @@ export const unavailable = (text = T('Available in 5.0', 'Disponible en 5.0')) =
 
 /**
  * Panneau de voyants : items [{path, label, map?}] ; map(v) → {text, level} (sinon describeValue).
+ * press(v) → [action du jeu, libellé] : le voyant devient un bouton ; v = valeur affichée au moment de l'appui.
+ * row : toutes les cases côte à côte, sur toute la hauteur (faciles à toucher).
  * hideMissing : les voyants dont la variable est absente sont masqués (champs optionnels).
  */
-export function lampGrid({ title, icon: ic = 'data', items, cols = 3, size = [6, 4], min = [3, 3], hideMissing = false, empty }) {
+export function lampGrid({ title, icon: ic = 'data', items, cols = 3, size = [6, 4], min = [3, 3], hideMissing = false, row = false, empty }) {
   return {
     title, icon: ic, paths: items.map((i) => i.path), size, min,
     create(el) {
       el.innerHTML = `<div class="tile lamp-tile"><div class="tile-label">${title}</div>
-        <div class="lamps" style="--lcols:${cols}">${items.map((i, n) => `<div class="lamp-cell" data-n="${n}">
+        <div class="lamps${row ? ' row' : ''}" style="--lcols:${cols}">${items.map((i, n) => `<div class="lamp-cell${i.press ? ' press' : ''}" data-n="${n}"${i.press ? ' role="button"' : ''}>
           <i class="led"></i><b>${i.label}</b><small></small></div>`).join('')}</div>
         ${empty ? `<div class="lamp-empty" hidden>${unavailable(empty)}</div>` : ''}</div>`;
       const cells = [...el.querySelectorAll('.lamp-cell')].map((c) => ({ c, s: c.querySelector('small') }));
+      const last = []; // valeurs affichées
+      el.querySelector('.lamps').addEventListener('click', (e) => {
+        const n = e.target.closest('.lamp-cell.press')?.dataset.n;
+        if (n == null || last[n] == null) return;
+        const [action, label] = items[n].press(last[n]);
+        triggerMatching(new RegExp(`^${action}$`), label);
+      });
       const emptyEl = el.querySelector('.lamp-empty'), grid = el.querySelector('.lamps');
       // cases trop basses pour voyant + libellé + valeur empilés : on passe sur une seule ligne
       const ro = new ResizeObserver(() => {
         const cell = cells.find((x) => !x.c.hidden)?.c;
-        if (!cell) return;
+        if (!cell || row) return;
         const low = cell.clientHeight < 64, narrow = cell.clientWidth < 170;
         grid.classList.toggle('compact', low && !narrow);
         grid.classList.toggle('tight', low && narrow); // trop étroit aussi : sans voyant, texte resserré
@@ -89,6 +98,7 @@ export function lampGrid({ title, icon: ic = 'data', items, cols = 3, size = [6,
           items.forEach((it, n) => {
             const v = getPath(f, it.path);
             const { c, s } = cells[n];
+            last[n] = v;
             const missing = v === undefined || v === null;
             c.hidden = missing && hideMissing;
             if (!c.hidden) shown++;

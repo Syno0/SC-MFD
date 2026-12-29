@@ -116,7 +116,7 @@ flowchart LR
 
 ### Flight
 
-Speed, heading, altitude, fuel, boost, G-force, landing gear, doors and quantum navigation, around a 3D hologram of the ship you are flying. The hologram follows the landing gear and changes color with hull damage. Each shield face is drawn around the ship and shrinks as it loses strength. Let the hologram spin, or pick a fixed view. Models are downloaded on first use, then kept in a local cache and updated automatically.
+Speed, heading, altitude, fuel, boost, G-force, landing gear, doors and quantum navigation, around a 3D hologram of the ship you are flying. Tap the door, landing gear and VTOL states to change them. The hologram follows the landing gear and changes color with hull damage. Each shield face is drawn around the ship and shrinks as it loses strength. Let the hologram spin, or pick a fixed view. Models are downloaded on first use, then kept in a local cache and updated automatically.
 
 In ground vehicles, for which the game sends very little telemetry, the page switches to a panel with the vehicle's hologram and its main controls.
 
@@ -134,7 +134,7 @@ Flight assists, power, hull, shields and warning lights. Widgets marked **Soonâ„
 
 ### Combat
 
-The ship hologram with its shield faces, weapon status, countermeasures, targeting settings, shields, hull and missile alerts, with a log of combat events only: hits, hull and shield damage, systems going offline or faulty, weapons lost, countermeasures and ships destroyed nearby. The game reports the state of each system, not the damage of each component.
+The ship hologram with its shield faces, weapon status, countermeasures, targeting settings, shields, hull and missile alerts, with a log of combat events only: hits, hull and shield damage, systems going offline or faulty, weapons lost, countermeasures and ships destroyed nearby. The game reports the state of each system, not the damage of each component. The gear at the top right of this log, and of the event log, lets you choose which kinds of events to show.
 
 ![Combat page](docs/images/combat.webp)
 

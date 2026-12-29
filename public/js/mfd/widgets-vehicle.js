@@ -7,7 +7,7 @@ import {
 } from './format.js';
 import { SCTelemetry } from '../sc-telemetry.js';
 import { createHoloView } from './holo-view.js';
-import { tile, gauge, bind, unavailable, lampGrid, triggerMatching, na50 } from './ui.js';
+import { ctx, tile, gauge, bind, unavailable, lampGrid, triggerMatching, na50 } from './ui.js';
 
 const S = 'vehicle.state';
 const FL = `${S}.flight`;
@@ -27,7 +27,7 @@ const words = (s) => s.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').tr
 
 /** 'BEHR_LaserCannon_S5_948783577828' → {manuf:'Behring', model:'Laser Cannon S5'} */
 export function splitName(raw = '') {
-  const clean = raw.replace(/_\d{6,}$/, '');
+  const clean = raw.replace(/_\d{6,}$/, '').replace(/_GS$/, ''); // _GS : suffixe interne (Constellation refaite)
   const [head, ...rest] = clean.split('_');
   if (MANUF[head] && rest.length) return { manuf: MANUF[head], model: words(rest.join('_')) };
   return { manuf: '', model: words(clean) };
@@ -39,8 +39,31 @@ export function prettyVehicle(st) {
 
 /** Classe du véhicule tirée du siège (« RSI_Ursa_Rover_SCItem_Seat_Pilot_123 », « RSI_Lynx_SCItem_SeatDashboard_Pilot » → « RSI_Lynx ») :
  *  seule trace d'un véhicule dont le jeu n'envoie pas le bloc `vehicle` (rover). null si le nom du siège ne la contient pas. */
-export const seatClass = (raw) => /^([A-Z][A-Z0-9]{2,4}_\w+?)_(?:SCItem_)?Seat(?:Dashboard)?(?:_|$)/.exec(raw ?? '')?.[1] ?? null;
-export const seatVehicle = (raw) => seatClass(raw)?.replace(/_/g, ' ') ?? null;
+const SEAT = /^([A-Z][A-Z0-9]{2,4}_\w+?)_(?:SCItem_)?Seat(?:Dashboard|Access)?(?:_(\w+))?$/;
+const SEAT_POST = /^(.+?)_((?:co_?)?pilot|gunner|turret|engineer|passenger|driver|operator)((?:_\w+)?)$/i; // poste écrit avant « Seat »
+/** Siège → { cls, post } : « RSI_Constellation_GS_Pilot_SCItem_SeatDashboard_123 » → RSI_Constellation_GS + Pilot. */
+export function parseSeat(raw) {
+  const m = SEAT.exec(String(raw ?? '').replace(/_\d{6,}$/, ''));
+  if (!m) return { cls: null, post: null };
+  const p = SEAT_POST.exec(m[1]);
+  return { cls: p ? p[1] : m[1], post: m[2] || (p ? p[2] + p[3] : null) };
+}
+export const seatClass = (raw) => parseSeat(raw).cls;
+const wordsOf = (t) => String(t ?? '').toLowerCase().split(/[\s_]+/).filter((w) => w && w !== 'gs');
+const within = (a, b) => a.length > 0 && a.every((w) => b.includes(w));
+/** Véhicule occupé sans bloc `vehicle` → { cls, name }. Le siège ne donne parfois que la famille (« RSI_Constellation_GS ») : la variante vient
+ *  du Game.log (canal de bord, dernier vaisseau piloté), seulement si elle correspond au siège. */
+export function seatVehicle(raw, session = null) {
+  const seat = seatClass(raw), aboard = session?.aboard?.name ?? null, ship = session?.ship?.cls ?? null;
+  if (!seat) return aboard ? { cls: null, name: aboard } : null;
+  const sw = wordsOf(seat), aw = wordsOf(aboard), show = (c) => c.replace(/_GS$/, '').replace(/_/g, ' ');
+  if (within(sw, wordsOf(ship)) && (!aboard || within(wordsOf(ship), aw))) return { cls: ship, name: show(ship) };
+  if (!within(sw, aw)) return { cls: seat, name: show(seat) };
+  // « RSI Constellation Mk IV Andromeda » : génération retirée quand le jeu ne l'écrit pas dans ses noms internes
+  const name = /_Mk/i.test(seat) ? aboard : aboard.replace(/\s+Mk\s+[IVX]+\b/i, '');
+  const extra = name.split(/\s+/).filter((w) => !sw.includes(w.toLowerCase())), gs = /_GS$/.test(seat);
+  return { cls: [seat.replace(/_GS$/, ''), ...extra].join('_') + (gs ? '_GS' : ''), name };
+}
 
 // Véhicules à roues ou à pattes (catalogue myfleet.gg du 2026-12-27, noms internes vérifiés dans Game.log pour la plupart). Greycat et Tumbril ne
 // font que ça. Exclus : motos antigrav (Nox, Dragonfly, X1, Pulse, HoverQuad) et Golem (vaisseau, classé « sol » par erreur sur le site).
@@ -73,7 +96,7 @@ const vname = {
     const v = el.querySelector('[data-v]'), m = el.querySelector('[data-m]'), s = el.querySelector('[data-s]'), ic = el.querySelector('.row-icon');
     return {
       update(f) {
-        const st = f?.vehicle?.state, seat = st ? null : seatClass(f?.actor?.state?.seat_name);
+        const st = f?.vehicle?.state, seat = st ? null : seatVehicle(f?.actor?.state?.seat_name, ctx.sc?.session)?.cls;
         setIcon(ic, vehicleIcon(f));
         if (seat) { // bloc `vehicle` absent (rover) : au moins le nom, tiré du siège
           const n = splitName(seat);
@@ -236,12 +259,16 @@ const deploy = (v) => {
   const s = SCTelemetry.short(v);
   return { text: enumFr(v), level: s === 'DEPLOYED' ? 'ok' : s === 'RETRACTED' ? 'info' : 'warn', flash: /ING$/.test(s) };
 };
+// toucher une case → action inverse de l'état affiché (actions séparées du jeu plutôt que la bascule ; bascule si l'état est inconnu)
+const pressBy = (map, toggle) => (v) => map[SCTelemetry.short(v)] ?? toggle;
+const GEAR_DOWN = ['v_deploy_landing_system', T('Deploy landing gear', 'Sortir le train')], GEAR_UP = ['v_retract_landing_system', T('Retract landing gear', 'Rentrer le train')];
 const landing = lampGrid({
-  title: T('Landing', 'Atterrissage'), icon: 'gear', cols: 2, size: [6, 2], min: [4, 2], hideMissing: true, empty: T('No data', 'Pas de données'),
+  title: T('Landing', 'Atterrissage'), icon: 'gear', row: true, size: [6, 2], min: [4, 2], hideMissing: true, empty: T('No data', 'Pas de données'),
   items: [
     { path: `${FL}.state.is_landed`, label: T('Landed', 'Posé'), map: (v) => (v ? { text: T('Yes', 'Oui'), level: 'ok' } : { text: T('In flight', 'En vol'), level: 'info' }) },
-    { path: `${FL}.state.gear`, label: T('Gear', 'Train'), map: deploy },
-    { path: `${FL}.state.vtol`, label: 'VTOL', map: deploy },
+    { path: `${FL}.state.gear`, label: T('Gear', 'Train'), map: deploy,
+      press: pressBy({ RETRACTED: GEAR_DOWN, RETRACTING: GEAR_DOWN, DEPLOYED: GEAR_UP, DEPLOYING: GEAR_UP }, ['v_toggle_landing_system', T('Landing gear', 'Train')]) },
+    { path: `${FL}.state.vtol`, label: 'VTOL', map: deploy, press: () => ['v_vtol_toggle', 'VTOL'] },
     { path: `${FL}.state.transformation`, label: T('Transform', 'Transfo.'), map: deploy },
   ],
 });
@@ -307,11 +334,14 @@ const shields = {
   },
 };
 
+// bascules du jeu, pas l'action inverse de l'état affiché : `doors` est resté OPENED / UNLOCKED en vol sur un Andromeda (2026-12-29)
 const doors = lampGrid({
   title: T('Doors', 'Portes'), icon: 'door', cols: 2, size: [4, 2], min: [3, 2], hideMissing: true, empty: T('No doors reported', 'Pas de portes signalées'),
   items: [
-    { path: `${S}.doors.open_state`, label: T('Open State', 'Ouverture'), map: (v) => ({ text: enumFr(v), level: SCTelemetry.short(v) === 'OPENED' ? 'warn' : 'info' }) },
-    { path: `${S}.doors.lock_state`, label: T('Lock', 'Verrou'), map: (v) => ({ text: enumFr(v), level: SCTelemetry.short(v) === 'LOCKED' ? 'ok' : 'warn' }) },
+    { path: `${S}.doors.open_state`, label: T('Open State', 'Ouverture'), map: (v) => ({ text: enumFr(v), level: SCTelemetry.short(v) === 'OPENED' ? 'warn' : 'info' }),
+      press: () => ['v_toggle_all_doors', T('Doors', 'Portes')] },
+    { path: `${S}.doors.lock_state`, label: T('Lock', 'Verrou'), map: (v) => ({ text: enumFr(v), level: SCTelemetry.short(v) === 'LOCKED' ? 'ok' : 'warn' }),
+      press: () => ['v_toggle_all_doorlocks', T('Door Locks', 'Verrouillage')] },
   ],
 });
 
