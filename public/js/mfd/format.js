@@ -1,6 +1,7 @@
 // Libellés (anglais / français), formatage des valeurs et inventaire des variables d'une frame.
 import { SCTelemetry, NO_READING, getPath } from '../sc-telemetry.js';
 import { T, LOCALE } from '../i18n.js';
+import { smooth } from './motion.js';
 
 export { getPath, NO_READING };
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -16,6 +17,7 @@ export function setLevel(el, level) {
   el.dataset.level = level;
 }
 export function setVar(el, name, v) {
+  if (name === '--p') return smooth(el, name, Number(v)); // jauges : lissées par l'horloge commune
   const s = String(v);
   if (el && el.style.getPropertyValue(name) !== s) el.style.setProperty(name, s);
 }

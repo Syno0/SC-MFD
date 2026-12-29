@@ -1,4 +1,5 @@
 // Widgets véhicule : vol, systèmes, énergie, assistances, combat.
+import { smoothBar } from './motion.js';
 import { T, LOCALE, PCT } from '../i18n.js';
 import { icon } from './icons.js';
 import {
@@ -201,7 +202,7 @@ const boost = {
         if (!bo) { setText(v, '—'); setText(st, '—'); setLevel(el, 'off'); return; }
         const r = clamp(num(bo.reserves) ?? 0, 0, 1), o = clamp(num(bo.output) ?? 0, 0, 1);
         setText(v, Math.round(r * 100));
-        res.style.width = `${r * 100}%`; out.style.width = `${o * 100}%`;
+        smoothBar(res, 'width', r); smoothBar(out, 'width', o);
         setText(st, bo.critical ? T('Critical', 'Critique') : bo.engaged ? T('Engaged', 'Engagé') : r < 0.999 ? T('Recharging', 'Recharge') : T('Ready', 'Prêt'));
         setLevel(el, bo.critical ? 'crit' : r < 0.2 ? 'warn' : 'info');
         setClass(el, 'engaged', bo.engaged);
@@ -222,7 +223,7 @@ const fuel = {
           const v = num(getPath(f, p));
           const { c, i, b } = cols[n];
           setText(b, v == null ? '—' : `${Math.round(clamp(v, 0, 1) * 100)}${PCT}`);
-          i.style.height = `${clamp(v ?? 0, 0, 1) * 100}%`;
+          smoothBar(i, 'height', clamp(v ?? 0, 0, 1));
           setLevel(c, v == null ? 'off' : v < 0.1 ? 'crit' : v < 0.25 ? 'warn' : 'info');
         });
         setLevel(el, f?.vehicle ? 'info' : 'off');
@@ -236,7 +237,7 @@ const deploy = (v) => {
   return { text: enumFr(v), level: s === 'DEPLOYED' ? 'ok' : s === 'RETRACTED' ? 'info' : 'warn', flash: /ING$/.test(s) };
 };
 const landing = lampGrid({
-  title: T('Landing', 'Atterrissage'), icon: 'gear', cols: 4, size: [6, 2], min: [4, 2], hideMissing: true, empty: T('No data', 'Pas de données'),
+  title: T('Landing', 'Atterrissage'), icon: 'gear', cols: 2, size: [6, 2], min: [4, 2], hideMissing: true, empty: T('No data', 'Pas de données'),
   items: [
     { path: `${FL}.state.is_landed`, label: T('Landed', 'Posé'), map: (v) => (v ? { text: T('Yes', 'Oui'), level: 'ok' } : { text: T('In flight', 'En vol'), level: 'info' }) },
     { path: `${FL}.state.gear`, label: T('Gear', 'Train'), map: deploy },
@@ -293,13 +294,13 @@ const shields = {
     return {
       update(f) {
         const sh = getPath(f, `${S}.shields`);
-        if (!sh) { setText(b.v, '—'); setText(b.u, ''); setText(b.s, f?.vehicle ? na50(f, T('for this vehicle', 'pour ce véhicule')) : ''); faces.innerHTML = ''; n = -1; setLevel(el, 'off'); return; }
+        if (!sh) { setText(b.v, '—'); setText(b.u, ''); setText(b.s, f?.vehicle ? na50(f, T('for this vehicle', 'pour ce véhicule')) : ''); if (n !== -1) { faces.innerHTML = ''; n = -1; } setLevel(el, 'off'); return; }
         const lv = clamp(num(sh.level) ?? 0, 0, 1);
         setText(b.v, Math.round(lv * 100)); setText(b.u, '%'); setText(b.s, '');
         setVar(b.g, '--p', lv.toFixed(4));
         const fs = sh.faces ?? [];
         if (fs.length !== n) { n = fs.length; faces.innerHTML = fs.map((_, i) => `<div class="face"><span>${n > 1 ? FACES[i] ?? i + 1 : ''}</span>${bar()}</div>`).join(''); }
-        faces.querySelectorAll('.face i').forEach((i, k) => { const v = clamp(fs[k] ?? 0, 0, 1); i.style.width = `${v * 100}%`; setLevel(i.parentElement, v < 0.25 ? 'crit' : v < 0.5 ? 'warn' : 'info'); });
+        faces.querySelectorAll('.face i').forEach((i, k) => { const v = clamp(fs[k] ?? 0, 0, 1); smoothBar(i, 'width', v); setLevel(i.parentElement, v < 0.25 ? 'crit' : v < 0.5 ? 'warn' : 'info'); });
         setLevel(el, lv < 0.25 ? 'crit' : lv < 0.5 ? 'warn' : 'info');
       },
     };

@@ -11,7 +11,9 @@
 //   - au lancement du jeu, Game.log est recréé → on le détecte (taille qui baisse / date de création) et on relit.
 // Branche (LIVE, PTU…) : toujours automatique = le Game.log modifié le plus récemment, réévalué à chaque passage.
 import fs from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
 import path from 'node:path';
+import { createInterface } from 'node:readline';
 import { StringDecoder } from 'node:string_decoder';
 import { T } from './i18n.js';
 
@@ -55,7 +57,8 @@ export const freshState = (file, branch) => ({
   killedShips: [],        // identifiants des vaisseaux déjà comptés (neutralisé puis détruit = 1 seul)
   purchases: { total: 0, count: 0, last: [] }, // last : [{item, qty, price, shop, at}] (plus récent en premier)
   pendingBuy: null,       // demande d'achat en attente de la réponse de la boutique
-  injuries: [],           // [{part, severity, tier, at}] : blessures signalées depuis la dernière mort
+  injuries: [],           // [{part, key, severity, tier, at}] : blessures signalées depuis la dernière mort (parties précédentes comprises)
+  injuriesOf: null,       // personnage des blessures reprises des parties précédentes
   breathing: { suffocating: false, depressurized: false, at: null },
   gear: {},               // emplacement → {id, cls, name, at} : équipement porté (AttachmentReceived / StoreItem)
   // groupe : ids suivis par les marqueurs de groupe (soi compris), noms connus, dernière activité par membre
@@ -67,10 +70,11 @@ export const freshState = (file, branch) => ({
 
 const ts = (line) => line.match(/^<(\d{4}-\d\d-\d\dT[\d:.]+Z)>/)?.[1] ?? null;
 
-function addEvent(s, line, text, level = 'info', icon = 'log') {
+/** kind 'combat' : repris aussi par le journal de combat de la page. */
+function addEvent(s, line, text, level = 'info', icon = 'log', kind = undefined) {
   const last = s.events.at(-1), at = ts(line);
   if (last && last.text === text && Math.abs(Date.parse(at) - Date.parse(last.at)) < 3000) return; // doublon rapproché
-  s.events.push({ id: ++s.eventSeq, at, text, level, icon });
+  s.events.push({ id: ++s.eventSeq, at, text, level, icon, kind });
   if (s.events.length > MAX_EVENTS) s.events.splice(0, s.events.length - MAX_EVENTS);
 }
 
@@ -233,7 +237,7 @@ function playerDied(s, line, cause, killer) {
   s.injuries = [];
   s.gear = {};
   s.breathing = { suffocating: false, depressurized: false, at };
-  addEvent(s, line, `${T('Death', 'Mort')}${cause ? ' · ' + cause : ''}${killer ? T(` · killed by ${killer}`, ` · tué par ${killer}`) : ''}`, 'crit', 'alert');
+  addEvent(s, line, `${T('Death', 'Mort')}${cause ? ' · ' + cause : ''}${killer ? T(` · killed by ${killer}`, ` · tué par ${killer}`) : ''}`, 'crit', 'alert', 'combat');
   return true;
 }
 
@@ -246,6 +250,7 @@ export function parseLine(s, line) {
   if (!s.env && (m = line.match(/Process sc-client started .*Env: ([\w.-]+)\)/))) { s.env = m[1]; return true; }
   if (!s.handle && (m = line.match(/Starting HubAuth for name\[([^\]]+)\]|User Login Success - Handle\[([^\]]+)\]|nickname="([^"]+)"/))) {
     s.handle = m[1] ?? m[2] ?? m[3];
+    if (s.injuriesOf && s.injuriesOf !== s.handle) s.injuries = []; // reprises d'une partie jouée avec un autre personnage
     if (!s.playerId && (m = line.match(/playerGEID=(\d+)/))) s.playerId = m[1];
     return true;
   }
@@ -350,7 +355,7 @@ export function parseLine(s, line) {
       const partFr = BODY[part.toLowerCase()] ?? part.toLowerCase(), tier = Number(m[3]);
       s.injuries = [...s.injuries.filter((i) => i.part !== partFr), { part: partFr, key: bodyKey(part.toLowerCase()), severity, tier, at }];
       addEvent(s, line, T(`${rawSev ? cap(rawSev.toLowerCase()) + ' ' : ''}Injury: ${partFr} · Tier ${tier} Treatment Required`, `Blessure${severity ? ' ' + severity : ''} : ${partFr} · soins de niveau ${tier}`),
-        tier <= 1 || /^(major|severe|critical)$/i.test(rawSev ?? '') ? 'crit' : 'warn', 'health');
+        tier <= 1 || /^(major|severe|critical)$/i.test(rawSev ?? '') ? 'crit' : 'warn', 'health', 'combat');
       return true;
     }
     if ((m = text.match(/^You have (joined|left) (?:the )?channel '(.+?)(?: : (.+?))?'\.?$/i))) {
@@ -495,7 +500,7 @@ export function parseLine(s, line) {
     const by = mine ? T(' · by you', ' · par toi') : killerId === owner || !killer || killer === 'none' ? '' : T(` · by ${killer}`, ` · par ${killer}`);
     const what = level === '1' ? T('disabled', 'neutralisé') : T('destroyed', 'détruit');
     addEvent(s, line, `${own ? T('Your ship: ', 'Ton vaisseau : ') : ''}${prettyShip(cls)} ${what} · ${cause}${by}`,
-      own ? 'crit' : mine ? 'ok' : 'info', own ? 'alert' : mine ? 'crosshair' : 'ship');
+      own ? 'crit' : mine ? 'ok' : 'info', own ? 'alert' : mine ? 'crosshair' : 'ship', 'combat');
     return true;
   }
 
@@ -514,7 +519,7 @@ export function parseLine(s, line) {
       const ship = isShipClass(stripId(zone)) ? prettyShip(stripId(zone)) : null;
       const w = weapon && weapon !== 'unknown' && !isMe(weapon, null) ? prettyShip(stripId(weapon)) : null;
       s.combat = { ...s.combat, kills: s.combat.kills + 1, lastKill: { at, victim: who, ship, weapon: w, cause } };
-      addEvent(s, line, T(`Kill: ${who}${ship ? ` · ${ship}` : ''}${w ? ` · ${w}` : ''}`, `Victime : ${who}${ship ? ` · ${ship}` : ''}${w ? ` · ${w}` : ''}`), 'ok', 'crosshair');
+      addEvent(s, line, T(`Kill: ${who}${ship ? ` · ${ship}` : ''}${w ? ` · ${w}` : ''}`, `Victime : ${who}${ship ? ` · ${ship}` : ''}${w ? ` · ${w}` : ''}`), 'ok', 'crosshair', 'combat');
       return true;
     }
     return false;
@@ -525,8 +530,15 @@ export function parseLine(s, line) {
     m = line.match(/from zone '([^']*)'/);
     return playerDied(s, line, m && isShipClass(stripId(m[1])) ? T(`aboard ${prettyShip(stripId(m[1]))}`, `à bord du ${prettyShip(stripId(m[1]))}`) : null, null);
   }
+  // 5.0 : plus de ligne de mort, mais la liste des objets laissés sur le corps. Elle est écrite aussi pour les corps des
+  // autres joueurs : c'est le nôtre seulement si un des objets est notre équipement (même identifiant).
+  if (line.includes('[CSCActorCorpseUtils::') && (m = line.match(/Item '\w+?_(\d{6,}) - Class/))) {
+    return Object.values(s.gear).some((g) => g.id === m[1]) ? playerDied(s, line, null, null) : false;
+  }
   if (line.includes('<MED BED HEAL>') && line.includes('surgery event Success') && (!s.handle || line.includes(`Actor: ${s.handle} `))) {
-    s.injuries = [];
+    // la ligne dit quelles zones ont été opérées (« leftArm: true ») ; les autres restent blessées
+    const healed = [...line.matchAll(/\b(head|torso|leftArm|rightArm|leftLeg|rightLeg): true\b/g)].map((x) => x[1].replace(/[A-Z]/, (c) => `_${c.toLowerCase()}`));
+    s.injuries = s.injuries.filter((i) => !healed.includes(i.key));
     addEvent(s, line, T('Treated in med bed', 'Soigné au lit médical'), 'ok', 'health');
     return true;
   }
@@ -539,7 +551,7 @@ export function parseLine(s, line) {
     const name = prettyActor(from) ?? from, at = ts(line), prev = s.combat.attacker;
     const fresh = !prev || prev.name !== name || Date.parse(at) - Date.parse(prev.at) > 60e3;
     s.combat = { ...s.combat, attacker: { name, target: isShipClass(stripId(to)) ? prettyShip(stripId(to)) : null, at, hits: fresh ? 1 : prev.hits + 1 } };
-    if (fresh) addEvent(s, line, T(`Under fire: ${name}`, `Sous le feu : ${name}`), 'warn', 'crosshair');
+    if (fresh) addEvent(s, line, T(`Under fire: ${name}`, `Sous le feu : ${name}`), 'warn', 'crosshair', 'combat');
     return true;
   }
 
@@ -604,6 +616,32 @@ export function parseLine(s, line) {
   return false;
 }
 
+// ---- blessures des parties précédentes : le jeu les garde d'une connexion à l'autre mais ne les annonce qu'une fois
+const PAST_LOGS = 10, PAST_MS = 14 * 86400e3;
+/** Relit les derniers journaux archivés d'une branche → {injuries, handle} à la fin du dernier. */
+export async function pastInjuries(branchDir, now = Date.now()) {
+  const dir = path.join(branchDir, 'logbackups');
+  const files = [];
+  for (const n of await fs.readdir(dir).catch(() => [])) {
+    if (!/^Game.*\.log$/i.test(n)) continue;
+    const st = await fs.stat(path.join(dir, n)).catch(() => null);
+    if (st && now - st.mtimeMs < PAST_MS) files.push({ file: path.join(dir, n), t: st.mtimeMs });
+  }
+  files.sort((a, b) => a.t - b.t);
+  let injuries = [], handle = null;
+  for (const { file } of files.slice(-PAST_LOGS)) {
+    const s = { ...freshState(file, null), injuries, injuriesOf: handle };
+    try {
+      for await (const l of createInterface({ input: createReadStream(file, 'utf8'), crlfDelay: Infinity })) {
+        if (l.charCodeAt(0) === 60 /* < */) parseLine(s, l);
+      }
+    } catch { /* journal illisible : on garde ce qui a été lu */ }
+    injuries = s.injuries;
+    handle = s.handle ?? handle;
+  }
+  return { injuries, handle };
+}
+
 export function startGameLogWatcher({ dirs, intervalMs = 2000, onChange = () => {}, log = () => {} }) {
   const candidates = [...new Set(dirs.filter(Boolean))]
     .flatMap((d) => BRANCHES.map((b) => ({ file: path.join(d, b, 'Game.log'), branch: b })));
@@ -653,7 +691,8 @@ export function startGameLogWatcher({ dirs, intervalMs = 2000, onChange = () => 
       const restarted = !cur || cur.file !== best.file || st.size < cur.offset || st.birthtimeMs !== cur.birth;
       if (restarted) {
         cur = { file: best.file, offset: 0, birth: st.birthtimeMs, rest: '' };
-        state = freshState(best.file, best.branch);
+        const past = await pastInjuries(path.dirname(best.file));
+        state = { ...freshState(best.file, best.branch), injuries: past.injuries, injuriesOf: past.handle };
         log(`[gamelog] reading ${best.file}`);
       }
       const prevUpdated = state.logUpdatedAt;
@@ -673,9 +712,11 @@ export function startGameLogWatcher({ dirs, intervalMs = 2000, onChange = () => 
   return {
     get: () => {
       if (!state) return null;
-      const { killedShips, pendingBuy, contracts, ...pub } = state; // états internes du parseur, inutiles aux pages
+      const { killedShips, pendingBuy, contracts, injuriesOf, ...pub } = state; // états internes du parseur, inutiles aux pages
       return pub;
     },
+    /** Mort annoncée par la télémétrie (at : heure ISO). */
+    died: (at) => { if (state && playerDied(state, `<${at}>`, null, null)) onChange({ ...state }); },
     stop: () => clearInterval(timer),
   };
 }

@@ -1,8 +1,10 @@
 // Vue 3D holographique d'un véhicule (three.js, chargé à la demande). Le pont fournit le maillage : /api/holo?cls=<classe du jeu>.
-// Rendu volontairement léger (le jeu tourne sur la même machine) : 24 images/s, un seul passage, arrêt complet quand la vue n'est pas visible.
+// Rendu volontairement léger (le jeu tourne sur la même machine) : horloge commune (motion.js), un seul passage, arrêt complet quand la vue
+// n'est pas visible ou que rien ne bouge. Mode potato : image fixe, redessinée seulement quand elle change.
 import { T as tr, LANG } from '../i18n.js';
+import { addJob, wake, potato, onPotato } from './motion.js';
 
-const FPS = 24, SPIN = 0.22; // rad/s
+const SPIN = 0.22; // rad/s
 let libs = null;
 const loadLibs = () => (libs ??= Promise.all([import('three'), import('three/addons/loaders/GLTFLoader.js'), import('three/addons/loaders/DRACOLoader.js')])
   .then(([THREE, { GLTFLoader }, { DRACOLoader }]) => {
@@ -62,7 +64,7 @@ function holoInfo(cls) {
 export function createHoloView(el, { onState = () => {}, onTurn = () => {} } = {}) {
   el.classList.add('holo');
   let cls = null, landed = false, info = null, url = null, seq = 0, visible = false, dead = false, retryAt = 0;
-  let T = null, renderer, scene, camera, pivot, mesh = null, uniforms, raf = 0, last = 0, yaw = 0.7, pitch = 0.32, holdUntil = 0, radius = 1, color = '#4fc3ff';
+  let T = null, renderer, scene, camera, pivot, mesh = null, uniforms, dirty = true, once = 0, yaw = 0.7, pitch = 0.32, holdUntil = 0, radius = 1, color = '#4fc3ff';
   let dist = 1, wide = true;
   let spin = true, goal = null; // rotation automatique ; goal = [yaw, pitch] à rejoindre (vue choisie)
   let levels = [], shells = [], shellRad = null;
@@ -72,7 +74,6 @@ export function createHoloView(el, { onState = () => {}, onTurn = () => {} } = {
     if (renderer) return;
     T = THREE;
     renderer = new T.WebGLRenderer({ alpha: true, antialias: true, premultipliedAlpha: true, powerPreference: 'low-power' });
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
     el.append(renderer.domElement);
     scene = new T.Scene();
     camera = new T.PerspectiveCamera(28, 1, 0.1, 5000);
@@ -121,6 +122,7 @@ export function createHoloView(el, { onState = () => {}, onTurn = () => {} } = {
   function resize() {
     const w = el.clientWidth, h = el.clientHeight;
     if (!renderer || !w || !h) return;
+    renderer.setPixelRatio(potato() ? Math.min(devicePixelRatio, 1) : Math.min(devicePixelRatio, 1.5));
     renderer.setSize(w, h);
     camera.aspect = w / h;
     // tient entier quel que soit l'angle de rotation
@@ -129,15 +131,16 @@ export function createHoloView(el, { onState = () => {}, onTurn = () => {} } = {
     wide = hz >= v;
     camera.near = dist / 100; camera.far = dist * 5;
     camera.updateProjectionMatrix();
+    start();
   }
-  function frame(t) {
-    raf = 0;
-    if (!visible || !mesh || dead) return;
-    raf = requestAnimationFrame(frame);
-    if (t - last < 1000 / FPS - 2) return;
-    const dt = Math.min((t - last) / 1000, 0.1);
-    last = t;
-    if (goal) {
+  function frame(t, dt) {
+    if (!visible || !mesh || dead || document.hidden) return false;
+    const still = potato();
+    if (still && !dirty) return false;
+    dirty = false;
+    if (still) {
+      if (goal) { [yaw, pitch] = goal; goal = null; }
+    } else if (goal) {
       const k = Math.min(dt * 7, 1), dy = goal[0] - yaw, dp = goal[1] - pitch;
       yaw += dy * k; pitch += dp * k;
       if (Math.abs(dy) + Math.abs(dp) < 0.002) { [yaw, pitch] = goal; goal = null; }
@@ -146,10 +149,13 @@ export function createHoloView(el, { onState = () => {}, onTurn = () => {} } = {
     camera.position.z = dist * (wide ? 0.72 + 0.4 * T.MathUtils.smoothstep(Math.abs(Math.sin(pitch)), 0.35, 1) : 1);
     pivot.rotation.set(pitch, yaw, 0, 'XYZ');
     uniforms.uTime.value = (t / 1000) % 1000;
-    animateShells(dt);
+    animateShells(still ? 10 : dt); // potato : niveau final tout de suite, sans éclair
     renderer.render(scene, camera);
+    return !still;
   }
-  const start = () => { if (!raf && visible && mesh && !dead) raf = requestAnimationFrame(frame); };
+  const removeJob = addJob(frame);
+  const start = () => { dirty = true; if (visible && mesh && !dead) wake(); };
+  const offPotato = onPotato(() => resize());
 
   async function load() {
     const my = ++seq, want = cls;
@@ -202,6 +208,8 @@ export function createHoloView(el, { onState = () => {}, onTurn = () => {} } = {
     yaw += (e.clientX - drag[0]) * 0.009;
     pitch = Math.max(-1.4, Math.min(1.4, pitch + (e.clientY - drag[1]) * 0.009));
     drag = [e.clientX, e.clientY]; holdUntil = performance.now() + 4000;
+    dirty = true;
+    if (potato()) once ||= requestAnimationFrame((t) => { once = 0; frame(t, 0); }); // le doigt reste suivi sans attendre l'horloge
   });
   for (const ev of ['pointerup', 'pointercancel']) el.addEventListener(ev, () => { if (drag && moved) onTurn(yaw, pitch); drag = null; moved = false; });
 
@@ -222,19 +230,21 @@ export function createHoloView(el, { onState = () => {}, onTurn = () => {} } = {
       const next = (faces ?? []).slice(0, 4).map((v) => Math.max(0, Math.min(1, Number(v) || 0)));
       const prev = levels;
       levels = next;
-      if (next.length !== prev.length) return buildShells();
+      if (next.length !== prev.length) { buildShells(); return start(); }
+      if (next.some((v, i) => Math.abs(v - prev[i]) > 0.001)) start();
       next.forEach((v, i) => { if (v < prev[i] - 0.01 && shells[i]) shells[i].u.uFlash.value = 1; }); // face touchée : éclair
     },
     angles: () => [yaw, pitch],
     /** Rotation automatique ou vue fixe [yaw, pitch] (yaw 0 = vu de l'arrière) ; animate : rejoint la vue en douceur, par le plus court. */
     setView({ spin: s, at = null, animate = true }) {
       spin = s; holdUntil = 0; goal = null;
+      start();
       if (!at) return;
       const turn = 2 * Math.PI, d = at[0] - yaw;
       goal = [yaw + d - turn * Math.round(d / turn), at[1]];
       if (!animate) { [yaw, pitch] = goal; goal = null; }
     },
-    setColor(c) { if (c !== color) { color = c; uniforms?.uColor.value.set(c); } },
-    destroy() { dead = true; cancelAnimationFrame(raf); io.disconnect(); ro.disconnect(); clearMesh(); renderer?.dispose(); renderer?.forceContextLoss(); },
+    setColor(c) { if (c !== color) { color = c; uniforms?.uColor.value.set(c); start(); } },
+    destroy() { dead = true; cancelAnimationFrame(once); removeJob(); offPotato(); io.disconnect(); ro.disconnect(); clearMesh(); renderer?.dispose(); renderer?.forceContextLoss(); },
   };
 }

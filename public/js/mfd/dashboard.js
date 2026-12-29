@@ -17,7 +17,9 @@ export function readSaved(page) {
   const revKey = `mfd.layout.rev.${page.id}`;
   if (page.rev && Number(localStorage.getItem(revKey) ?? 1) < page.rev) {
     const old = localStorage.getItem(KEY(page.id));
-    if (old) localStorage.setItem(`${KEY(page.id)}.bak`, old); // l'ancienne disposition reste récupérable
+    // l'ancienne disposition reste récupérable, sans écraser une sauvegarde plus ancienne
+    const bak = `${KEY(page.id)}.bak`;
+    if (old) localStorage.setItem(localStorage.getItem(bak) ? `${bak}${page.rev}` : bak, old);
     localStorage.removeItem(KEY(page.id));
     localStorage.removeItem(KNOWN(page.id));
     localStorage.setItem(revKey, String(page.rev));

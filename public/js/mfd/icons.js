@@ -14,6 +14,7 @@ function radiation() {
 }
 
 export const ICONS = {
+  download: s(`<path ${stroke} d="M12 3v12M7 10.5l5 5 5-5M4 20.5h16"/>`),
   person: s('<circle cx="12" cy="7" r="4" fill="currentColor"/><path fill="currentColor" d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7z"/>'),
   rover: s('<path fill="currentColor" fill-rule="evenodd" d="M3 6.2h11.5c.6 0 1.1.3 1.4.8l2.3 3.6 2.9.9c.6.2.9.7.9 1.3V16h-1.2a3 3 0 0 0-5.8 0H9.2a3 3 0 0 0-5.8 0H2V7.2c0-.6.4-1 1-1zM12 8v2.9h4L14.200 8zM4.500 8v2.900H10V8z"/>'
     + '<circle cx="6.300" cy="16.800" r="2.100" fill="currentColor"/><circle cx="17.900" cy="16.800" r="2.100" fill="currentColor"/>'),

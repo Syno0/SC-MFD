@@ -14,6 +14,7 @@
 
     <div class="view-tools">
       <button class="btn new-vars" id="new-vars" type="button" hidden><span></span></button>
+      <button class="btn update-btn" id="update-btn" type="button" hidden><span data-fr="MàJ">Update</span></button>
       <div class="status" id="status"><i></i><span>…</span></div>
       <div class="clock" id="clock">--:--</div>
     </div>
@@ -35,7 +36,7 @@
   <section class="settings" id="restart-menu" aria-label="Settings" data-fr-aria-label="Paramètres" hidden>
     <div class="set-grid">
       <div class="set-col">
-      <div class="set-card" id="language">
+      <div class="set-card set-line" id="language">
         <h3 data-fr="Langue">Language</h3>
         <div class="lang-row"><button type="button" data-lang="en">English</button><button type="button" data-lang="fr">Français</button></div>
       </div>
@@ -44,6 +45,11 @@
         <button type="button" class="menu-toggle" data-as-toggle data-fr="Changement auto d'onglet">Switch tabs automatically<small data-fr="bascule quand on s'assoit / se lève">when you sit down / stand up</small><i></i></button>
         <div class="as-row"><span data-fr="À pied">On Foot</span><div class="as-chips" data-as="foot"></div></div>
         <div class="as-row"><span data-fr="Assis">Seated</span><div class="as-chips" data-as="seat"></div></div>
+        <button type="button" class="menu-toggle" data-fight-toggle data-fr="Changer d'onglet en combat">Switch tab in combat<small data-fr="quand on tire ou que le vaisseau est touché">when you fire or your ship is hit</small><i></i></button>
+        <div class="as-row as-fight"><span data-fr="Combat">Combat</span><div class="as-chips" data-as="fight"></div></div>
+        <button type="button" class="menu-toggle" data-nav-toggle data-fr="Quitter l'onglet de combat en NAV">Leave the combat tab in NAV<small data-fr="quand on passe du mode SCM au mode NAV">when you switch from SCM to NAV mode</small><i></i></button>
+        <button type="button" class="menu-toggle" data-quantum-toggle data-fr="Changer d'onglet en quantum">Switch tab in Quantum Travel<small data-fr="au départ du saut, depuis n'importe quel onglet">when the jump starts, from any tab</small><i></i></button>
+        <div class="as-row as-nav"><span>NAV / QT</span><div class="as-chips" data-as="nav"></div></div>
       </div>
       </div>
       <div class="set-col">
@@ -51,6 +57,7 @@
         <h3 data-fr="Effets visuels">Visual effects</h3>
         <button type="button" class="menu-toggle" id="damage-toggle" data-fr="Contour de dégâts">Damage outline<small data-fr="bords rouges quand le perso ou le vaisseau est touché">red edges when you or your ship are hit</small><i></i></button>
         <button type="button" class="menu-toggle" id="qt-toggle" data-fr="Effet de saut quantique">Quantum Travel effect<small data-fr="traînées d'étoiles sur les bords pendant le quantum">star trails on the edges during Quantum Travel</small><i></i></button>
+        <button type="button" class="menu-toggle" id="potato-toggle" data-fr="Mode potato">Potato mode<small data-fr="consommation minimale : sans animations, hologramme fixe">lowest CPU / GPU use: no animations, still hologram</small><i></i></button>
       </div>
       <div class="set-card" id="passphrase">
         <h3 data-fr="Connexion au jeu">Game connection</h3>
@@ -61,13 +68,13 @@
         </div>
         <button type="button" data-restart="bridge" data-fr="Redémarrer le pont">Restart the bridge<small data-fr="reconnexion au jeu, relecture de Game.log">reconnects to the game, reads Game.log again</small></button>
       </div>
-      </div>
-      <div class="set-card set-wide" data-desk-only>
+      <div class="set-card set-two" data-desk-only>
         <h3 data-fr="Application">App</h3>
         <button type="button" data-restart="app" data-fr="Redémarrer l'appli">Restart the app<small data-fr="recharge la fenêtre MFD">reloads the MFD window</small></button>
         <button type="button" data-restart="both" data-fr="Redémarrer le pont et l'appli">Restart the bridge and the app</button>
         <button type="button" data-desk="screens" data-fr="Changer d'écran">Change display<small data-fr="choisir l'écran qui affiche le MFD">choose where the MFD is shown</small></button>
         <button type="button" data-desk="quit" class="danger" data-fr="Quitter l'appli">Quit the app</button>
+      </div>
       </div>
     </div>
   </section>

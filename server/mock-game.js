@@ -23,6 +23,9 @@ const MOCK_ACTIONS = JSON.parse(fs.readFileSync(new URL('./actions-5.0.json', im
 // valeurs vivantes (boost, impacts sur les boucliers, verrouillage missile, tirs) pour des captures d'écran parlantes.
 // Démo : un saut quantique de 40 s toutes les 150 s (horloge commune aux frames et à la fausse session Game.log).
 const QT_PERIOD = 150, QT_START = 60, QT_LEN = 40;
+// Autour du saut : passage en mode NAV (boucliers coupés, qui se vident comme en jeu), puis retour en SCM. Ensuite deux gros impacts
+// (coque sous 50 %, puis sous 25 %) et réparation : avertissement de santé, journal de combat.
+const NAV_START = 44, NAV_END = 106, HURT_AT = 116, CRIT_AT = 127, FIXED_AT = 139;
 const qtPhase = (now = Date.now()) => (now / 1000) % QT_PERIOD;
 /** Vitesse pendant le saut (m/s) ou null hors saut : accélération 4 s, croisière ~0,6 c, décélération 3 s. */
 /** Bloc vehicle.state.quantum_travel (5.0) synchronisé avec la démo : alignement 8 s avant, refroidissement 12 s après. */
@@ -65,6 +68,8 @@ export function createMockGame() {
     cruise: false,
     mode: 'SCM',
     spooledAt: 0,
+    phase: null, autoNav: false,
+    shieldK: 1, frameAt: 0, // remplissage des boucliers : se vident en 6,5 s (NAV), remontent en 2 s
     landed: false,
     decoys: 12,
     noise: 6,
@@ -84,10 +89,16 @@ export function createMockGame() {
   function frame() {
     const t = (Date.now() - t0) / 1000;
     const events = s.pendingEvents.splice(0).map((type) => ({ type }));
+    const ph = qtPhase(), crossed = (at) => s.phase != null && s.phase < at && ph >= at;
+    if (s.seated && !s.landed && s.power && crossed(NAV_START) && s.mode === 'SCM') { effects.v_master_mode_cycle(); s.autoNav = true; }
+    if (crossed(NAV_END) && s.autoNav) { if (s.mode !== 'SCM') effects.v_master_mode_cycle(); s.autoNav = false; }
+    s.phase = ph;
+    const hull = s.landed || ph < HURT_AT || ph >= FIXED_AT ? 0.78 : ph < CRIT_AT ? 0.44 : 0.21;
+    const bigHit = !s.landed && [HURT_AT, CRIT_AT].some((at) => ph >= at && ph < at + 1.6);
     const boosting = !s.landed && pulse(t, 24, 5, 8);
     const firing = s.seated && !s.landed && s.mode === 'SCM' && pulse(t, 9, 2.2, 3);
-    const hit = !s.landed && pulse(t, 31, 1.6, 12);
-    const lock = !s.landed && pulse(t, 47, 6, 30);
+    const hit = bigHit || (!s.landed && !inQt() && pulse(t, 31, 1.6, 12));
+    const lock = !s.landed && !inQt() && pulse(t, 47, 6, 30);
     if (lock && !lockWasOn && s.decoys > 2) s.decoys -= 2; // leurres largués au verrouillage
     lockWasOn = lock;
     if (s.decoys < 4) s.decoys = 12;
@@ -159,13 +170,14 @@ export function createMockGame() {
     const qt = s.landed ? null : qtSpeed();
     const speed = qt ?? (s.landed ? 0 : (nav ? 950 + wave(t, 30) * 120 : 215 + wave(t, 18) * 45) + (boosting ? 70 : 0));
     const shieldsOn = s.power && !nav;
-    const base = shieldsOn ? 0.84 + wave(t, 20) * 0.06 : 0;
+    s.shieldK = Math.max(0, Math.min(1, s.shieldK + (s.frameAt ? (now - s.frameAt) / 1000 : 0) * (shieldsOn ? 0.5 : -1 / 6.5)));
+    s.frameAt = now;
+    const base = 0.84 + wave(t, 20) * 0.06;
     const faces = [0, 1, 2, 3].map((i) => {
-      if (!shieldsOn) return 0;
-      const dmg = hit && i === 0 ? 0.35 : 0;                   // impact sur l'avant
-      return Math.max(0, Math.min(1, base + [0.1, -0.12, 0.04, -0.22][i] + wave(t, 11, i / 4) * 0.04 - dmg));
+      const dmg = shieldsOn && hit && i === 0 ? 0.35 : 0;                   // impact sur l'avant
+      return Math.max(0, Math.min(1, base + [0.1, -0.12, 0.04, -0.22][i] + wave(t, 11, i / 4) * 0.04 - dmg)) * s.shieldK;
     });
-    const shieldLevel = shieldsOn ? faces.reduce((a, b) => a + b, 0) / 4 : 0;
+    const shieldLevel = faces.reduce((a, b) => a + b, 0) / 4;
     const ann = (x) => E.ann(x);
     const reserves = boosting ? Math.max(0.08, 0.9 - ((t + 8) % 24) * 0.16) : Math.min(1, 0.55 + ((t + 8) % 24 - 5) * 0.03);
     const altitude = s.landed ? 2.4 : 4200 + wave(t, 70) * 450;
@@ -235,7 +247,7 @@ export function createMockGame() {
             gravity_generators: s.power, sensors: s.power, shield_generators: shieldsOn, shield_emitters: shieldsOn,
           },
           shields: { level: shieldLevel, faces },
-          health: hit ? 0.76 : 0.78,
+          health: hull,
           master_mode: { mode: E.mode(s.mode), spooled: now > s.spooledAt },
           quantum_travel: qtBlock(now),
         },
@@ -354,14 +366,14 @@ export function startMockGame(port = 2943, { intervalMs = 50, log = console.log,
 // ---- fausse session (remplace la lecture de Game.log en mode --mock) : même interface que startGameLogWatcher
 const MOCK_BUILD = { version: '5.0.202.46035', changelist: '13284307', env: 'ptu-sc-alpha-500-13284307-13189109', shard: 'ptu_euw1b_13284307_042' };
 const MOCK_EVENTS = [ // tirés au hasard toutes les ~25 s ; noms de joueurs inventés
-  [T('Hornet Mk II (Anvil) destroyed · combat · by Nova_Wing', 'Hornet Mk II (Anvil) détruit · combat · par Nova_Wing'), 'info', 'ship'],
-  [T('Gladius (Aegis) disabled · combat · by Raptor-7', 'Gladius (Aegis) neutralisé · combat · par Raptor-7'), 'info', 'ship'],
+  [T('Hornet Mk II (Anvil) destroyed · combat · by Nova_Wing', 'Hornet Mk II (Anvil) détruit · combat · par Nova_Wing'), 'info', 'ship', 'combat'],
+  [T('Gladius (Aegis) disabled · combat · by Raptor-7', 'Gladius (Aegis) neutralisé · combat · par Raptor-7'), 'info', 'ship', 'combat'],
   [T('New Objective: Neutralize Reinforcements', 'Nouvel objectif : Neutraliser les renforts'), 'info', 'data'],
   [T('Objective Complete: Neutralize Scouts', 'Objectif terminé : Neutraliser les éclaireurs'), 'ok', 'check'],
   [T('Hangar Request Completed', 'Demande de hangar acceptée'), 'ok', 'ship'],
   [T('Refinery Work Order completed at Port Tressler', 'Raffinage terminé à Port Tressler'), 'ok', 'reactor'],
-  [T('Arrow (Anvil) destroyed · collision', 'Arrow (Anvil) détruit · collision'), 'info', 'ship'],
-  [T('Cutter (Drake) disabled · ejection', 'Cutter (Drake) neutralisé · éjection'), 'info', 'ship'],
+  [T('Arrow (Anvil) destroyed · collision', 'Arrow (Anvil) détruit · collision'), 'info', 'ship', 'combat'],
+  [T('Cutter (Drake) disabled · ejection', 'Cutter (Drake) neutralisé · éjection'), 'info', 'ship', 'combat'],
   [T('Purchase: 10 × Medpen hemozal (CureLife) — 2,650 aUEC · Hospital Pharmacy', 'Achat : 10 × Medpen hemozal (CureLife) — 2 650 aUEC · Hospital Pharmacy'), 'info', 'coin'],
   [T('Quantum arrival: Clio', 'Arrivée quantique : Clio'), 'ok', 'radar'],
   [T('Received Blueprint: Hofstede-S1 Mining Laser', 'Plan reçu : Hofstede-S1 Mining Laser'), 'ok', 'data'],
@@ -370,7 +382,7 @@ const MOCK_EVENTS = [ // tirés au hasard toutes les ~25 s ; noms de joueurs inv
 export function startMockSession({ intervalMs = 2000, onChange = () => {} } = {}) {
   const now = Date.now(), iso = (msAgo) => new Date(Date.now() - msAgo).toISOString();
   let seq = 0;
-  const ev = (text, level, icon, msAgo = 0) => ({ id: ++seq, at: iso(msAgo), text, level, icon });
+  const ev = (text, level, icon, msAgo = 0, kind = undefined) => ({ id: ++seq, at: iso(msAgo), text, level, icon, kind });
   const base = () => {
     const info = MOCK_BUILD;
     return {
@@ -426,8 +438,8 @@ export function startMockSession({ intervalMs = 2000, onChange = () => {} } = {}
         ev(T('New Objective: Neutralize Scouts', 'Nouvel objectif : Neutraliser les éclaireurs'), 'info', 'data', 13 * 60e3),
         ev(T('Objective Complete: Neutralize Scouts', 'Objectif terminé : Neutraliser les éclaireurs'), 'ok', 'check', 6 * 60e3),
         ev(T('New Objective: Neutralize Hostile Targets', 'Nouvel objectif : Neutraliser les cibles hostiles'), 'info', 'data', 6 * 60e3 - 2000),
-        ev(T('Talon (Esperia) destroyed · combat · by Raptor-7', 'Talon (Esperia) détruit · combat · par Raptor-7'), 'info', 'ship', 3 * 60e3),
-        ev(T('Buccaneer (Drake) disabled · combat · by Pilot', 'Buccaneer (Drake) neutralisé · combat · par Pilote'), 'info', 'ship', 90e3),
+        ev(T('Talon (Esperia) destroyed · combat · by Raptor-7', 'Talon (Esperia) détruit · combat · par Raptor-7'), 'info', 'ship', 3 * 60e3, 'combat'),
+        ev(T('Buccaneer (Drake) disabled · combat · by Pilot', 'Buccaneer (Drake) neutralisé · combat · par Pilote'), 'info', 'ship', 90e3, 'combat'),
       ],
       eventSeq: 0,
     };
@@ -455,8 +467,8 @@ export function startMockSession({ intervalMs = 2000, onChange = () => {} } = {}
       state.events = [...state.events, ev(T(`Contract Complete: ${title}`, `Contrat terminé : ${title}`), 'ok', 'data')].slice(-40);
     }
     if (++ticks % 12 === 0) { // ~25 s
-      const [text, level, icon] = MOCK_EVENTS[Math.floor(Math.random() * MOCK_EVENTS.length)];
-      state.events = [...state.events, ev(text, level, icon)].slice(-40);
+      const [text, level, icon, kind] = MOCK_EVENTS[Math.floor(Math.random() * MOCK_EVENTS.length)];
+      state.events = [...state.events, ev(text, level, icon, 0, kind)].slice(-40);
     }
     state.eventSeq = seq;
     onChange({ ...state });

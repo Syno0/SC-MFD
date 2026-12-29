@@ -15,6 +15,7 @@
 //   --no-trigger       MFD_NO_TRIGGER=1  refuse every action trigger (read-only)
 //   --game-dir path    SC_GAME_DIR     dossier StarCitizen (contient LIVE\, PTU\…) pour lire Game.log
 //   --no-gamelog       ne pas lire Game.log
+//   --no-update-check  ne pas demander à GitHub si une nouvelle version existe
 //   --mock-passphrase p  avec --mock : le faux jeu exige cette phrase (test de l'authentification 5.0)
 //   --real-gamelog     avec --mock : lire le vrai Game.log au lieu de la fausse session de démonstration
 //   --passphrase p     SC_TELEMETRY_PASSPHRASE  phrase secrète de la télémétrie (5.0) ; sinon USER.cfg, profil du jeu, saisie MFD
@@ -31,6 +32,8 @@ import { GameTelemetryService, getSchema } from './proto.js';
 import { startMockGame, startMockSession } from './mock-game.js';
 import { startGameLogWatcher } from './gamelog.js';
 import { createPlaytime } from './playtime.js';
+import { createInjuryTracker } from './injuries.js';
+import { startUpdateCheck, VERSION } from './update.js';
 import { createPassphraseSource } from './passphrase.js';
 import { createHoloStore, HOLO_DIR } from './holo.js';
 import { T, langOf, localize } from './i18n.js';
@@ -58,6 +61,7 @@ const cfg = {
   gameDir: opt('game-dir', 'SC_GAME_DIR', null),
   gamelog: !flag('no-gamelog'),
   waitPort: flag('wait-port'),
+  updateCheck: !(flag('no-update-check') || process.env.MFD_NO_UPDATE_CHECK === '1'),
   passphrase: opt('passphrase', 'SC_TELEMETRY_PASSPHRASE', null),
 };
 // Dossier StarCitizen : l'option, sinon les emplacements d'installation courants sur chaque disque (résultat gardé 1 min).
@@ -146,6 +150,7 @@ function openStream() {
     lastSeq = seq;
     stripPre50Defaults(frame);
     keepContractDetails(frame);
+    injuries?.frame(frame, gamelog?.get()?.branch);
     state.lastFrame = frame;
     state.lastFrameAt = Date.now();
     state.frames++;
@@ -254,6 +259,8 @@ function statusPayload() {
     game: cfg.game,
     mock: cfg.mock,
     public: cfg.public,
+    version: VERSION,
+    update: state.update ?? null, // {version, url} : version plus récente publiée sur GitHub
     triggerEnabled: cfg.triggerEnabled,
     lastFrameAt: state.lastFrameAt || null,
     frames: state.frames,
@@ -277,10 +284,11 @@ function setPassphrase(p) {
 }
 
 // ---- Game.log : session (build, shard, serveur) ------------------------------------------------
-let gamelog = null, playtime = null;
+let gamelog = null, playtime = null, injuries = null;
 const sessionPayload = () => {
   const s = gamelog?.get() ?? { file: null };
-  return { enabled: !!gamelog, ...s, ...(playtime ? { playtime: playtime.get(s.gameStartedAt) } : {}) };
+  return { enabled: !!gamelog, ...s, ...(playtime ? { playtime: playtime.get(s.gameStartedAt) } : {}),
+    ...(injuries ? { injuries: injuries.visible(s.injuries, s.branch) } : {}) };
 };
 
 function startGameLog() {
@@ -291,6 +299,7 @@ function startGameLog() {
   const dirs = GAME_DIRS();
   const send = () => broadcast({ type: 'session', data: sessionPayload() });
   playtime = createPlaytime({ dirs, log, onChange: send });
+  injuries = createInjuryTracker({ log, onChange: send, onDeath: (at) => gamelog?.died(at) });
   gamelog = startGameLogWatcher({
     dirs, log,
     onChange: (s) => { playtime.touch(s?.gameStartedAt, s?.logUpdatedAt); send(); },
@@ -420,7 +429,7 @@ const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 64 * 1024, ve
 wss.on('error', () => {}); // les erreurs d'écoute sont gérées par listen()
 
 function broadcast(msg) {
-  if (!wss) return;
+  if (!wss?.clients.size) return; // aucune page ouverte : rien à sérialiser
   const text = JSON.stringify(msg), by = {}; // une version par langue connectée
   for (const ws of wss.clients) if (ws.readyState === 1 && ws.bufferedAmount < 1e6) ws.send(by[ws.lang] ??= localize(text, ws.lang));
 }
@@ -514,6 +523,9 @@ async function main() {
   listen();
   openStream();
   if (cfg.gamelog) startGameLog();
+  if (cfg.updateCheck && !cfg.mock) {
+    startUpdateCheck({ log, onUpdate: (u) => { state.update = u; broadcast({ type: 'status', ...statusPayload() }); } });
+  }
 }
 
 // Au redémarrage, l'ancien pont libère le port quelques instants après : on réessaie (10 s max).

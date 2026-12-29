@@ -9,6 +9,7 @@
 // Réglage de l'effet visuel : `localStorage mfd.qtfx` ('0' = désactivé), menu Système. Le bandeau reste affiché.
 
 import { T, LOCALE, PCT } from '../i18n.js';
+import { addJob, wake, onPotato, potato, smooth } from './motion.js';
 
 const ENTER = 20000, LEAVE = 5000;   // m/s
 const C = 299792458;
@@ -77,17 +78,14 @@ export function createQuantumFx(sc) {
   let enabled = localStorage.getItem(FX) !== '0';
 
   // ---- traînées d'étoiles : partent du centre, accélèrent vers les bords (le centre est masqué en CSS)
-  let stars = [], raf = 0, last = 0, w = 0, h = 0;
+  let stars = [], raf = false, w = 0, h = 0; // raf : traînées en cours
   const spawn = (s = {}) => Object.assign(s, { a: Math.random() * Math.PI * 2, r: 0.15 + Math.random() * 0.4, v: 0.25 + Math.random() * 0.6, hue: 195 + Math.random() * 70 });
   function resize() {
     const dpr = Math.min(devicePixelRatio || 1, 1.5);
     w = canvas.width = Math.round(innerWidth * dpr); h = canvas.height = Math.round(innerHeight * dpr);
   }
-  function draw(t) {
-    raf = requestAnimationFrame(draw);
-    if (t - last < 30) return; // ~30 i/s : léger pour la machine du jeu
-    const dt = Math.min(0.1, (t - last) / 1000 || 0.03);
-    last = t;
+  function draw(t, dt) {
+    if (!raf || document.hidden) return raf;
     const cx = w / 2, cy = h / 2, R = Math.hypot(cx, cy);
     g.clearRect(0, 0, w, h);
     g.lineCap = 'round';
@@ -101,18 +99,21 @@ export function createQuantumFx(sc) {
       g.lineWidth = (0.8 + s.r * 2.6) * (w / 1600);
       g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
     }
+    return true;
   }
+  addJob(draw);
   function startFx() {
-    if (!enabled || raf) return;
+    if (!enabled || raf || potato()) return;
     resize();
     stars = Array.from({ length: 140 }, () => { const s = spawn(); s.r = Math.random(); return s; });
     fx.classList.remove('arrive'); fx.classList.add('on');
-    raf = requestAnimationFrame(draw);
+    raf = true;
+    wake();
   }
   function stopFx(arrived) {
-    cancelAnimationFrame(raf); raf = 0;
+    raf = false;
     fx.classList.remove('on');
-    if (arrived && enabled) { fx.classList.remove('arrive'); void fx.offsetWidth; fx.classList.add('arrive'); } // éclair d'arrivée
+    if (arrived && enabled && !potato()) { fx.classList.remove('arrive'); void fx.offsetWidth; fx.classList.add('arrive'); } // éclair d'arrivée
     setTimeout(() => { if (!raf) g.clearRect(0, 0, w, h); }, 900);
   }
   addEventListener('resize', () => { if (raf) resize(); });
@@ -234,23 +235,23 @@ export function createQuantumFx(sc) {
     if (QT.aligning && !QT.active) {
       $('[data-etal]').textContent = 'Calibration';
       $('[data-eta]').textContent = `${Math.round(QT.aligning.calib * 100)}${PCT}`;
-      bar.style.width = `${(QT.aligning.calib * 100).toFixed(1)}%`;
+      smooth(bar, 'width', QT.aligning.calib * 100, '%', 1);
       $('[data-meta]').textContent = `Spool ${Math.round(QT.aligning.spool * 100)}${PCT}`;
       return;
     }
     if (!QT.active) {
       $('[data-etal]').textContent = T('Arrived', 'Arrivé');
       $('[data-eta]').textContent = fmtDur((endAt - QT.startAt) / 1000);
-      bar.style.width = '100%';
+      smooth(bar, 'width', 100, '%', 1);
     } else if (QT.eta) {
       const left = QT.eta - el;
       $('[data-etal]').textContent = left > 0 ? (QT.etaSource === T('game data', 'donnée du jeu') ? T('Arrival in', 'Arrivée dans') : T('Arrival in ≈', 'Arrivée dans ≈')) : T('Arriving now', 'Arrivée imminente');
       $('[data-eta]').textContent = fmtDur(Math.max(0, left));
-      bar.style.width = `${Math.min(100, (el / QT.eta) * 100).toFixed(1)}%`;
+      smooth(bar, 'width', Math.min(100, (el / QT.eta) * 100), '%', 1);
     } else {
       $('[data-etal]').textContent = T('Traveling for', 'En saut depuis');
       $('[data-eta]').textContent = fmtDur(el);
-      bar.style.width = '0%';
+      smooth(bar, 'width', 0, '%', 1);
     }
     $('[data-meta]').textContent = [
       QT.speed >= 0.01 * C ? `${(QT.speed / C).toLocaleString(LOCALE, { maximumFractionDigits: 2 })} c` : null,
@@ -259,6 +260,8 @@ export function createQuantumFx(sc) {
     ].filter(Boolean).join(' · ');
   }
   setInterval(() => { if (QT.active) { render(Date.now()); emit(); } }, 500);
+
+  onPotato((on) => { if (on) stopFx(false); else if (QT.active) startFx(); });
 
   sc.on('frame', feed);
   sc.on('session', onSession);

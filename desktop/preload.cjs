@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('mfdDesktop', {
   setWindow: (next) => ipcRenderer.invoke('mfd:set-window', next),
   onWindow: (cb) => ipcRenderer.on('mfd:window', (_e, s) => cb(s)),
   dragWindow: (d) => ipcRenderer.send('mfd:drag-window', d), // {phase: start|move|end, edge: move|n|s|e|w|ne…, dx, dy}
+  openRelease: (version) => ipcRenderer.send('mfd:open-release', version), // page GitHub, dans le navigateur
   setLang: (lang) => ipcRenderer.send('mfd:lang', lang),
   restart: (withBridge = false) => ipcRenderer.send('mfd:restart', { withBridge }),
   readClipboard: () => ipcRenderer.invoke('mfd:read-clipboard'), // phrase secrète copiée depuis le menu du jeu

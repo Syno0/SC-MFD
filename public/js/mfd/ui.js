@@ -79,6 +79,7 @@ export function lampGrid({ title, icon: ic = 'data', items, cols = 3, size = [6,
         const low = cell.clientHeight < 64, narrow = cell.clientWidth < 170;
         grid.classList.toggle('compact', low && !narrow);
         grid.classList.toggle('tight', low && narrow); // trop étroit aussi : sans voyant, texte resserré
+        grid.classList.toggle('stack', low && cell.clientWidth < 120 && cell.clientHeight >= 40); // libellé au-dessus de la valeur
       });
       ro.observe(grid);
       return {
@@ -96,7 +97,7 @@ export function lampGrid({ title, icon: ic = 'data', items, cols = 3, size = [6,
             setLevel(c, d.level);
             c.classList.toggle('flash', !!d.flash);
           });
-          if (emptyEl) { emptyEl.hidden = shown > 0; grid.hidden = shown === 0; }
+          if (emptyEl && emptyEl.hidden !== shown > 0) { emptyEl.hidden = shown > 0; grid.hidden = shown === 0; }
         },
       };
     },

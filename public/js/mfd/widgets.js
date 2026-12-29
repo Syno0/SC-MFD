@@ -1,5 +1,6 @@
 // Widgets du tableau de bord. Chaque type : { title, icon, paths[], size:[w,h], min:[w,h], create(el, opts) → {update(frame)} }
 // `paths` = variables couvertes (sert à repérer les variables qui ne sont affichées nulle part).
+import { smooth } from './motion.js';
 import { T, LOCALE, PCT } from '../i18n.js';
 import { icon } from './icons.js';
 import {
@@ -7,7 +8,8 @@ import {
 } from './format.js';
 import { SCTelemetry } from '../sc-telemetry.js';
 import { tile, gauge, iconBody, bind, ctx, na50 } from './ui.js';
-import { VEHICLE_WIDGETS, prettyVehicle, seatVehicle } from './widgets-vehicle.js';
+import { VEHICLE_WIDGETS, prettyVehicle, seatVehicle, splitName } from './widgets-vehicle.js';
+import { createFightLog } from './fightlog.js';
 import { QT, fmtDur, fmtDist, placeName } from './quantum.js';
 
 export { prettyVehicle };
@@ -134,6 +136,9 @@ export const Journal = {
   },
 };
 
+
+/** Journal de combat (widget `fightlog`), alimenté par app.js. */
+export const FightLog = createFightLog({ weaponName: (n) => splitName(n).model });
 
 // ---------------------------------------------------------------- silhouette
 // Squelette « radiographie » du jeu : public/img/skeleton.png (os + contour) et skeleton-fill.png (corps plein), images à
@@ -303,7 +308,7 @@ export const WIDGETS = {
           const t = num(getPath(f, 'actor.vitals.body_temperature.current'));
           setText(b.v, t == null ? '—' : fmtNumber(Math.round(t * 10) / 10)); setText(b.u, '°C');
           setText(b.s, t == null ? '' : t < 35 ? T('Hypothermia', 'Hypothermie') : t > 38.5 ? T('Hyperthermia', 'Hyperthermie') : '');
-          if (t != null) fill.style.height = `${pos(t)}%`;
+          if (t != null) smooth(fill, 'height', pos(t), '%', 1);
           setLevel(el, t == null ? 'off' : t < 33 || t > 40 ? 'crit' : t < 35 ? 'cold' : t > 38.5 ? 'warn' : 'ok');
         },
       };
@@ -474,6 +479,29 @@ export const WIDGETS = {
       };
       el.classList.add('no-stale');
       const off = Journal.subscribe(render);
+      render();
+      return { update: render, destroy: off };
+    },
+  },
+
+  // ---- journal réservé au combat (fightlog.js), alimenté en continu même masqué
+  fightlog: {
+    title: T('Combat Events', 'Journal de combat'), icon: 'crosshair', paths: [], size: [7, 6], min: [4, 3],
+    create(el) {
+      el.innerHTML = `<div class="tile list-tile"><div class="tile-label">${T('Combat Events', 'Journal de combat')}
+        <button class="mini-btn" type="button" data-clear>${T('Clear', 'Effacer')}</button></div><ul class="list fight-list" data-l></ul></div>`;
+      const ul = el.querySelector('[data-l]');
+      let ver = -1;
+      el.querySelector('[data-clear]').addEventListener('click', () => FightLog.clear());
+      const render = () => {
+        if (FightLog.version === ver) return;
+        ver = FightLog.version;
+        ul.innerHTML = FightLog.items.length ? FightLog.items.map((i) => `<li class="item" data-level="${i.level}"><span class="item-icon">${icon(i.icon)}</span>
+            <span class="item-text">${esc(i.text)}${i.key === 'hit' && i.n > 1 ? ` × ${i.n}` : ''}</span><time>${new Date(i.t).toLocaleTimeString(LOCALE)}</time></li>`).join('')
+          : T('<li class="empty">No combat events</li>', '<li class="empty">Aucun événement de combat</li>');
+      };
+      el.classList.add('no-stale');
+      const off = FightLog.subscribe(render);
       render();
       return { update: render, destroy: off };
     },
@@ -846,7 +874,7 @@ export const WIDGETS = {
     },
   }),
 
-  // ---- blessures signalées et respiration (Game.log) : effacées à la mort ou après un lit médical
+  // ---- blessures signalées et respiration (Game.log) : effacées à la mort ou une fois soignées (server/injuries.js)
   injuries: fromSession({
     title: T('Injuries', 'Blessures'), icon: 'health', size: [6, 4], min: [3, 3],
     html: `<div class="tile list-tile"><div class="tile-label">${T('Injuries', 'Blessures')}</div><ul class="list" data-l></ul></div>`,

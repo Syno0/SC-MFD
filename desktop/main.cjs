@@ -311,6 +311,9 @@ function trayMenu() {
 ipcMain.on('mfd:quit', () => app.quit());
 ipcMain.on('mfd:reload', () => win?.reload());
 ipcMain.on('mfd:next-display', nextDisplay);
+ipcMain.on('mfd:open-release', (_e, v) => { // adresse construite ici : la page ne peut pas en faire ouvrir une autre
+  if (/^\d+\.\d+\.\d+$/.test(v)) shell.openExternal(`https://github.com/Syno0/SC-MFD/releases/tag/v${v}`).catch((e) => console.log(`[mfd] release not opened: ${e.message}`));
+});
 ipcMain.on('mfd:lang', (_e, l) => setLang(l));
 ipcMain.handle('mfd:list-displays', () => displayList());
 ipcMain.handle('mfd:choose-display', (_e, id) => chooseDisplay(id));

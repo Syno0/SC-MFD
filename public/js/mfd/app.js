@@ -3,12 +3,15 @@ import { SCTelemetry } from '../sc-telemetry.js';
 import { T, LOCALE, LANG, setLang, translatePage } from '../i18n.js';
 import { PAGES } from './pages.js';
 import { Dashboard, uidOf, readSaved } from './dashboard.js';
-import { WIDGETS, Journal, prettySeat } from './widgets.js';
+import { WIDGETS, Journal, FightLog, prettySeat } from './widgets.js';
 import { createHoloView } from './holo-view.js';
 import { isGround, seatClass, seatVehicle, setIcon, vehicleIcon } from './widgets-vehicle.js';
 import { icon } from './icons.js';
+import { addJob, wake, potato, setPotato } from './motion.js';
 import { flatten, describePath, describeValue, enumFr, setText } from './format.js';
 import { ctx, triggerMatching } from './ui.js';
+import { createFightWatch } from './fight.js';
+import { createHealthWarning } from './health-warning.js';
 import { createDamageFx } from './damage.js';
 import { createQuantumFx } from './quantum.js';
 import { createContractPopup } from './contract-popup.js';
@@ -103,6 +106,9 @@ sc.on('frame', (f) => {
   state.lastFrame = Date.now();
   Journal.feed(f);
   autoSwitch(f);
+  fightWatch.feed(f);
+  navSwitch(f);
+  FightLog.feed(f);
   // perte du bloc véhicule = on quitte le poste (le perso peut encore être « assis » pendant qu'il se lève)
   if (f.vehicle) vwLostAt = 0;
   else if (vwHadVehicle) vwLostAt = Date.now();
@@ -114,8 +120,14 @@ sc.on('frame', (f) => {
   vwSeat = seat;
   const vIcon = vehicleIcon(f, sc.session); // avion ou rover : onglet Pilotage et écran d'attente
   setIcon(tabIconEl, vIcon); setIcon(vwIconEl, vIcon);
-  dashboards[state.page]?.update(f);
+  framePending = true; // les détections ci-dessus voient toutes les frames ; les tuiles suivent l'horloge de l'affichage
+  wake();
   renderVehicleWait();
+});
+let framePending = false;
+addJob(() => {
+  if (framePending && !document.hidden) { framePending = false; dashboards[state.page]?.update(sc.frame); }
+  return false;
 });
 
 // ---------------------------------------------------------------- attente du véhicule (onglets `needsVehicle`)
@@ -184,9 +196,11 @@ function renderVehicleWait() {
 }
 
 // ---------------------------------------------------------------- changement auto d'onglet assis / à pied
-// Réglage `mfd.autoswitch` : { on, foot, seat } (onglets). On ne bascule qu'au changement d'état (s'asseoir /
+// Réglage `mfd.autoswitch` : { on, foot, seat } (onglets) ; { fightOn, fight } = onglet affiché quand un combat commence ;
+// { navOn, nav } = onglet affiché quand on passe en mode NAV depuis l'onglet de combat ;
+// { quantumOn } = même onglet au départ d'un saut quantique, quel que soit l'onglet affiché. On ne bascule qu'au changement d'état (s'asseoir /
 // se lever), maintenu 0,6 s pour ignorer les transitions : on reste libre de changer d'onglet une fois assis.
-const AS_DEFAULT = { on: true, foot: 'actor', seat: 'flight' };
+const AS_DEFAULT = { on: true, foot: 'actor', seat: 'flight', fightOn: true, fight: 'combat', navOn: true, quantumOn: true, nav: 'flight' };
 let asCfg = { ...AS_DEFAULT };
 try { asCfg = { ...AS_DEFAULT, ...JSON.parse(localStorage.getItem('mfd.autoswitch') ?? '{}') }; } catch { /* défaut */ }
 const asState = { applied: null, pending: null, since: 0 };
@@ -209,6 +223,22 @@ function autoSwitch(f) {
   if (target === state.page || (first && state.page !== other)) return;
   showPage(target);
 }
+// Passage en mode NAV alors que l'onglet de combat est affiché → onglet de vol. Au changement de mode seulement.
+let masterMode = null, qtState = null;
+function navSwitch(f) {
+  const qt = SCTelemetry.short(f.vehicle?.state?.quantum_travel?.state) || null, qtWas = qtState;
+  qtState = qt;
+  if (qtWas && qtWas !== qt && qt === 'TRAVELING' && asCfg.quantumOn && !state.edit && state.page !== asCfg.nav) showPage(asCfg.nav);
+  const mode = SCTelemetry.short(f.vehicle?.state?.master_mode?.mode), was = masterMode;
+  masterMode = mode || null;
+  if (!was || was === mode || mode !== 'NAVIGATION') return;
+  if (asCfg.navOn && !state.edit && state.page === asCfg.fight) showPage(asCfg.nav);
+}
+// Début d'un combat à bord (tir ou dégâts) : une seule bascule, on reste libre de changer d'onglet ensuite. Pas dans la
+// démo en ligne, où le vaisseau simulé tire en permanence.
+const fightWatch = createFightWatch(() => {
+  if (asCfg.fightOn && !state.edit && !sc.status.public && state.page !== asCfg.fight) showPage(asCfg.fight);
+});
 
 const statusEl = $('#status');
 function renderStatus() {
@@ -224,6 +254,20 @@ function renderStatus() {
 sc.on('status', renderStatus);
 renderStatus();
 
+// nouvelle version publiée (vérifiée par le pont, server/update.js) : le bouton ouvre la release GitHub dans le navigateur
+const updateBtn = $('#update-btn');
+sc.on('status', ({ update, version }) => {
+  updateBtn.hidden = !update;
+  if (update) updateBtn.title = T(`Version ${update.version} is available (installed: ${version})`, `Version ${update.version} disponible (installée : ${version})`);
+});
+updateBtn.addEventListener('click', () => {
+  const { update } = sc.status;
+  if (!update) return;
+  if (window.mfdDesktop?.openRelease) window.mfdDesktop.openRelease(update.version);
+  else window.open(update.url, '_blank', 'noopener');
+  toast(T(`Version ${update.version}: release page opened in your browser`, `Version ${update.version} : page de la release ouverte dans le navigateur`));
+});
+
 // Événements du Game.log → Journal. Au premier message on ne reprend que les 15 dernières minutes ;
 // si le log a été relu (jeu relancé, passage LIVE ↔ PTU), les numéros repartent de 1 → on repart de zéro.
 let lastEventId = null, lastEventFile = null;
@@ -237,12 +281,13 @@ sc.on('session', (s) => {
   }
   lastEventId = evs.at(-1)?.id ?? 0;
   lastEventFile = s?.file ?? null;
+  FightLog.session(s);
 });
 setInterval(() => {
   const live = sc.connected && Date.now() - state.lastFrame < 2500;
   document.body.classList.toggle('stale', !live);
   if (!live) renderVehicleWait(); // plus de frames : on laisse la place au bandeau « En attente des données du jeu »
-  $('#clock').textContent = new Date().toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
+  setText($('#clock'), new Date().toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }));
 }, 500);
 
 // ---------------------------------------------------------------- détection des variables
@@ -272,8 +317,8 @@ function discover() {
     state.fresh[p.id] = fresh;
     // « .tab » obligatoire : <body> porte aussi data-page (onglet ouvert), un sélecteur plus court prendrait la première pastille
     const badge = tabs.querySelector(`.tab[data-page="${p.id}"] .badge`);
-    badge.hidden = !fresh.length;
-    badge.textContent = fresh.length;
+    if (badge.hidden === !!fresh.length) badge.hidden = !fresh.length;
+    setText(badge, fresh.length);
   }
   refreshNewButton();
   const sig = PAGES.map((p) => `${p.id}:${state.fresh[p.id].length}:${state.vars[p.id].size}`).join('|');
@@ -393,7 +438,7 @@ $('#fs-btn').addEventListener('click', () => {
 });
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 
-for (const [sel, ic] of [['#edit-btn', 'edit'], ['#fs-btn', 'fullscreen'], ['#add-btn', 'plus'], ['#reset-btn', 'reset'], ['#restart-btn', 'cog'], ['#done-btn', 'check'], ['#drawer-close', 'close'], ['#screen-btn', 'screens'], ['#quit-btn', 'close'], ['#screen-close', 'close'], ['#new-vars', 'spark']]) {
+for (const [sel, ic] of [['#edit-btn', 'edit'], ['#fs-btn', 'fullscreen'], ['#add-btn', 'plus'], ['#reset-btn', 'reset'], ['#restart-btn', 'cog'], ['#done-btn', 'check'], ['#drawer-close', 'close'], ['#screen-btn', 'screens'], ['#quit-btn', 'close'], ['#screen-close', 'close'], ['#new-vars', 'spark'], ['#update-btn', 'download']]) {
   $(sel).insertAdjacentHTML('afterbegin', icon(ic));
 }
 
@@ -501,19 +546,27 @@ for (const row of asBox.querySelectorAll('[data-as]')) {
 function renderAutoSwitch() {
   asBox.classList.toggle('off', !asCfg.on);
   asBox.querySelector('[data-as-toggle]').classList.toggle('on', asCfg.on);
+  asBox.classList.toggle('fight-off', !asCfg.fightOn);
+  asBox.classList.toggle('nav-off', !asCfg.navOn && !asCfg.quantumOn);
+  asBox.querySelector('[data-quantum-toggle]').classList.toggle('on', asCfg.quantumOn);
+  asBox.querySelector('[data-nav-toggle]').classList.toggle('on', asCfg.navOn);
+  asBox.querySelector('[data-fight-toggle]').classList.toggle('on', asCfg.fightOn);
   for (const row of asBox.querySelectorAll('[data-as]')) {
     for (const b of row.children) b.classList.toggle('active', b.dataset.tab === asCfg[row.dataset.as]);
   }
 }
 asBox.addEventListener('click', (e) => {
   if (e.target.closest('[data-as-toggle]')) asCfg.on = !asCfg.on;
+  else if (e.target.closest('[data-fight-toggle]')) asCfg.fightOn = !asCfg.fightOn;
+  else if (e.target.closest('[data-nav-toggle]')) asCfg.navOn = !asCfg.navOn;
+  else if (e.target.closest('[data-quantum-toggle]')) asCfg.quantumOn = !asCfg.quantumOn;
   else {
     const b = e.target.closest('[data-tab]');
     if (!b) return;
-    const key = b.parentElement.dataset.as, other = key === 'foot' ? 'seat' : 'foot';
-    if (asCfg[other] === b.dataset.tab) asCfg[other] = asCfg[key]; // même onglet des deux côtés : on échange
+    const key = b.parentElement.dataset.as, other = { foot: 'seat', seat: 'foot' }[key];
+    if (other && asCfg[other] === b.dataset.tab) asCfg[other] = asCfg[key]; // même onglet des deux côtés : on échange
     asCfg[key] = b.dataset.tab;
-    toast(`${key === 'foot' ? T('On Foot', 'À pied') : T('Seated', 'Assis')} → ${PAGES.find((p) => p.id === b.dataset.tab).label}`);
+    toast(`${{ foot: T('On Foot', 'À pied'), seat: T('Seated', 'Assis'), fight: T('In combat', 'En combat'), nav: T('NAV / Quantum', 'NAV / Quantum') }[key]} → ${PAGES.find((p) => p.id === b.dataset.tab).label}`);
   }
   localStorage.setItem('mfd.autoswitch', JSON.stringify(asCfg));
   renderAutoSwitch();
@@ -540,6 +593,16 @@ qtBtn.addEventListener('click', () => {
   toast(qtFx.enabled ? T('Quantum travel effect on', 'Effet de saut quantique activé') : T('Quantum travel effect off', 'Effet de saut quantique désactivé'));
 });
 
+// mode potato : consommation CPU / GPU minimale (motion.js)
+const potatoBtn = $('#potato-toggle');
+potatoBtn.classList.toggle('on', potato());
+potatoBtn.addEventListener('click', () => {
+  setPotato(!potato());
+  potatoBtn.classList.toggle('on', potato());
+  toast(potato() ? T('Potato mode on', 'Mode potato activé') : T('Potato mode off', 'Mode potato désactivé'));
+});
+
+createHealthWarning(sc); // coque ou santé sous 50 % / 25 %
 createContractPopup(sc); // popup verte « contrat terminé »
 
 // langue de l'interface : changement → la page se recharge

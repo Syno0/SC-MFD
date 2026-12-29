@@ -6,6 +6,7 @@
 // Réglage `localStorage mfd.damagefx` ('0' = désactivé), modifiable dans le menu Système.
 import { healthOf } from './format.js';
 import { SCTelemetry } from '../sc-telemetry.js';
+import { createShieldWatch } from './shield-watch.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const KEY = 'mfd.damagefx';
@@ -38,7 +39,7 @@ export function createDamageFx(sc) {
   }
 
   // ---- télémétrie
-  let prev = { hp: null, hull: null, shield: null, hitOn: false, veh: null };
+  let prev = { hp: null, hull: null, hitOn: false, veh: null }, shields = createShieldWatch();
   function feed(f) {
     const a = f?.actor, v = f?.vehicle?.state;
     // corps
@@ -47,7 +48,7 @@ export function createDamageFx(sc) {
     prev.hp = hp;
     // véhicule : on repart de zéro si on change de vaisseau ou qu'on le quitte (pas de faux dégât)
     const veh = v ? `${v.class_name ?? ''}|${v.name ?? ''}` : null;
-    if (veh !== prev.veh) prev = { ...prev, hull: null, shield: null, hitOn: false, veh };
+    if (veh !== prev.veh) { prev = { ...prev, hull: null, hitOn: false, veh }; shields = createShieldWatch(); }
     if (!v) return;
     const hull = typeof v.health === 'number' && v.health > 0 ? (v.health > 1 ? v.health / 100 : v.health) : null;
     if (hull != null && prev.hull != null && hull < prev.hull - 0.001) {
@@ -58,9 +59,8 @@ export function createDamageFx(sc) {
     const hitOn = /^(MINOR|MAJOR)/.test(hitState ?? '');
     if (hitOn && !prev.hitOn) flash('hit', /^MAJOR/.test(hitState) ? 0.6 : 0.4);
     prev.hitOn = hitOn;
-    const sh = typeof v.shields?.level === 'number' ? (v.shields.level > 1 ? v.shields.level / 100 : v.shields.level) : null;
-    if (sh != null && prev.shield != null && sh < prev.shield - 0.015) flash('shield', clamp(0.25 + (prev.shield - sh) * 4, 0.25, 0.6));
-    prev.shield = sh;
+    const sh = shields.feed(v, Date.now()); // sans la décharge du mode NAV
+    if (sh) flash('shield', clamp(0.25 + (sh.from - sh.to) * 4, 0.25, 0.6));
   }
 
   // ---- Game.log (arrive aussi sans télémétrie)

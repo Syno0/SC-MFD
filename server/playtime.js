@@ -8,7 +8,7 @@ import { DATA_DIR } from './paths.js';
 
 const BRANCHES = ['LIVE', 'PTU', 'EPTU', 'TECH-PREVIEW', 'HOTFIX'];
 // Même fichier pour l'appli installée et le pont lancé depuis les sources (dossier utilisateur de l'appli, hors installation).
-const dataDir = () => process.env.MFD_DATA_DIR || (process.env.APPDATA ? path.join(process.env.APPDATA, 'sc-mfd') : DATA_DIR);
+export const dataDir = () => process.env.MFD_DATA_DIR || (process.env.APPDATA ? path.join(process.env.APPDATA, 'sc-mfd') : DATA_DIR);
 const STAMP = /^<(\d{4}-\d\d-\d\dT[\d:.]+Z)>/gm;
 const SAVE_MS = 60e3, DAY = 86400e3;
 

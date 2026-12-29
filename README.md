@@ -11,7 +11,7 @@ Touchscreen MFD for Star Citizen: live ship and character telemetry, action butt
 ![Flight page](docs/images/flight.webp)
 
 > Unofficial fan project, not affiliated with Cloud Imperium Games. The interface is in English by default, using the game's own terms, and also available in [French](#language).
-> The screenshots below come from the built-in demo mode.
+> The MFD screenshots below come from the built-in demo mode.
 
 ## Contents
 
@@ -43,10 +43,10 @@ Windows may show **"Windows protected your PC"** because the exe is not signed (
 Each exe is built by [GitHub Actions](.github/workflows/release.yml) from the public source code, not on my PC. To check that your download is the published file, compare its fingerprint with `SHA256SUMS.txt` in the release:
 
 ```powershell
-Get-FileHash .\SC-MFD-Setup-0.3.2.exe
+Get-FileHash .\SC-MFD-Setup-0.4.0.exe
 ```
 
-To update, download and run the new installer: your settings are kept. To remove the app, use Windows Settings > Apps. Downloaded models and settings stay in `%APPDATA%\sc-mfd`, which you can delete.
+When a new version is out, an **Update** button appears at the top of the MFD and opens its download page. Run the new installer: your settings are kept. To remove the app, use Windows Settings > Apps. Downloaded models and settings stay in `%APPDATA%\sc-mfd`, which you can delete.
 
 ### Option 2: from source
 
@@ -70,11 +70,15 @@ You can also build the installer yourself with `npm run dist`; it ends up in `di
 | The telemetry service provided by CIG in the game | Everything shown about your character and ship |
 | `Game.log` | What telemetry does not provide: server, purchases, combat log… |
 | The game's old logs (`logbackups`), first and last lines only | Your total play time. Start and end times are kept in `playtime.json`, in `%APPDATA%\sc-mfd` on your PC |
+| The game's 10 most recent old logs, up to 14 days old, in full | Injuries your character still has from earlier sessions. The time they were last cleared is kept in `injuries.json`, in the same folder |
 | `USER.cfg` and the game profile (`attributes.xml`) | Only to find the telemetry passphrase, which is only sent to the game on your PC |
 
 It does not read the game's memory or modify its files. Buttons go through the game's official telemetry actions.
 
-**The only internet access** is downloading 3D models: the app asks the public [FleetYards](https://fleetyards.net) API for its ship list and for the model of the ship you are in. No player data is sent, but like any website, FleetYards sees your IP address and which model is requested. Models are then cached on your PC. The code is in [`server/holo.js`](server/holo.js).
+**It only goes on the internet for two things**, and never sends player data. As with any website, the service contacted sees your IP address.
+
+- **3D models:** the app asks the public [FleetYards](https://fleetyards.net) API for its ship list and for the model of the ship you are in. FleetYards sees which model is requested. Models are then cached on your PC. The code is in [`server/holo.js`](server/holo.js).
+- **New versions:** at startup, then once a day, the app asks GitHub for the number of the latest release. If it is newer than yours, an **Update** button appears at the top of the MFD and opens the release page in your browser. Nothing is downloaded or installed automatically. To turn this off, use [`--no-update-check`](#options). The code is in [`server/update.js`](server/update.js).
 
 By default, the pages can only be opened from your own PC, and other websites are blocked from connecting to them. They are only reachable from your network if you [ask for it](#web-mode).
 
@@ -92,6 +96,7 @@ flowchart LR
     W["Web browser"]
   end
   F["FleetYards<br/>(internet)"]
+  G["GitHub<br/>(internet)"]
 
   T -- "live data" --> B
   B -- "button actions" --> T
@@ -99,6 +104,7 @@ flowchart LR
   B <--> A
   B <--> W
   F -. "3D ship models only" .-> B
+  G -. "latest version number" .-> B
 ```
 
 - **Star Citizen** shares live data through its telemetry service, and writes events to `Game.log`.
@@ -110,7 +116,7 @@ flowchart LR
 
 ### Flight
 
-Speed, heading, altitude, fuel, boost, G-force, landing gear and quantum navigation, around a 3D hologram of the ship you are flying. The hologram follows the landing gear and changes color with hull damage. Each shield face is drawn around the ship and shrinks as it loses strength. Let the hologram spin, or pick a fixed view. Models are downloaded on first use, then kept in a local cache and updated automatically.
+Speed, heading, altitude, fuel, boost, G-force, landing gear, doors and quantum navigation, around a 3D hologram of the ship you are flying. The hologram follows the landing gear and changes color with hull damage. Each shield face is drawn around the ship and shrinks as it loses strength. Let the hologram spin, or pick a fixed view. Models are downloaded on first use, then kept in a local cache and updated automatically.
 
 In ground vehicles, for which the game sends very little telemetry, the page switches to a panel with the vehicle's hologram and its main controls.
 
@@ -122,15 +128,19 @@ Health, heart rate, temperature, oxygen, hunger, thirst, radiation and surroundi
 
 ### Systems
 
-Flight assists, power, doors, hull, shields and warning lights. Widgets marked **Soon™** are limited by what the game currently exposes: for example, it does not send the power distribution.
+Flight assists, power, hull, shields and warning lights. Widgets marked **Soon™** are limited by what the game currently exposes: for example, it does not send the power distribution.
 
 ![Systems page](docs/images/systems.webp)
 
 ### Combat
 
-Weapon status, countermeasures, targeting settings, shields, hull and missile alerts.
+The ship hologram with its shield faces, weapon status, countermeasures, targeting settings, shields, hull and missile alerts, with a log of combat events only: hits, hull and shield damage, systems going offline or faulty, weapons lost, countermeasures and ships destroyed nearby. The game reports the state of each system, not the damage of each component.
 
 ![Combat page](docs/images/combat.webp)
+
+On every page, an orange warning appears when your hull or your health drops below 50%. Below 25%, it turns red and flashes.
+
+![Low hull warning](docs/images/warning.webp)
 
 ### Session
 
@@ -148,9 +158,17 @@ Tap the pencil to move, resize, hide or add widgets on any page. Any telemetry v
 
 English is the default. For French, tap the pencil, then **Settings**, and choose **Français** under **Language**. Each browser or app remembers its own choice.
 
+### Settings
+
+Tap the pencil, then **Settings**.
+
+![Settings page](docs/images/settings.webp)
+
+- **Automatic tabs:** the MFD changes page when you sit down or stand up, goes to Combat when you fire or your ship is hit, and to Flight when you switch to NAV mode or start a quantum jump. Turn each one off, or choose another page.
+- **Potato mode:** the MFD already limits itself to 30 frames per second. This mode cuts CPU and GPU use further: five updates per second, no animations, still hologram.
+
 ### And also
 
-- Automatic page switching when you sit down or stand up
 - Red screen edges when you or your ship take damage, and a quantum travel effect with the time remaining
 - A green popup when you complete a contract
 - Screen picker and windowed mode in the desktop app, which remembers your choice
@@ -205,14 +223,27 @@ A server cannot reach the game, which only answers on the PC it runs on. `docker
 docker compose up -d --build
 ```
 
-Visitors share the same simulated ship. To use the MFD with the game, install it on the gaming PC.
+Visitors share the same simulated ship. It repeats a cycle of about two and a half minutes: a fight, NAV mode, a quantum jump, then heavy hull damage and repairs. The switch to the Combat page is turned off there, because the ship fires all the time. To use the MFD with the game, install it on the gaming PC.
 
 ## Connecting to the game
 
-1. In the game options, turn on **Game Telemetry**. Also turn on **Game Telemetry Actions** to use the buttons, and **Debug Info** to show FPS and ping.
-2. Start the MFD and enter the game world. Data starts flowing once your character has spawned.
+**Telemetry must be turned on in the game's settings, otherwise the MFD receives no data.**
 
-The game protects telemetry with a passphrase, which the bridge normally reads from your game profile. If that fails, copy it from **Game Telemetry Passphrase** in the game options, then in the MFD tap the pencil, **System** and **Paste**.
+1. In the game, open the **Options Menu**, go to the **Comms, FOIP, VR & Head Tracking** tab and scroll down to the bottom.
+2. Set these options:
+
+   | Option | Value | Purpose |
+   |---|---|---|
+   | **Local Services Access** | Local Only | Only your own PC can connect to the game |
+   | **Game Telemetry** | **Yes** (required) | Sends live data to the MFD |
+   | **Game Telemetry Actions** | Yes | Makes the MFD buttons work |
+   | **Game Telemetry Debug Info** | Yes (optional) | Shows FPS and ping |
+
+   ![Telemetry settings in the game's options menu](docs/images/game-options.webp)
+
+3. Start the MFD and enter the game world. Data starts flowing once your character has spawned.
+
+The game protects telemetry with a passphrase, which the bridge normally reads from your game profile. If that fails, copy it from **Game Telemetry Passphrase** in the game options, then in the MFD tap the pencil, **Settings** and **Paste**.
 
 ## Options
 
@@ -227,6 +258,7 @@ Add options after `--`, for example `npm start -- --port 9000`.
 | `--game <host:port>` | `SC_GAME_ADDR` | `127.0.0.1:2942` | Address of the game's telemetry service |
 | `--game-dir <path>` | `SC_GAME_DIR` | auto | `StarCitizen` folder, if the game is installed in an unusual place |
 | `--no-gamelog` | | off | Never reads `Game.log` |
+| `--no-update-check` | `MFD_NO_UPDATE_CHECK=1` | off | Never asks GitHub if a new version is available |
 | `--passphrase <text>` | `SC_TELEMETRY_PASSPHRASE` | auto | Telemetry passphrase |
 
 For the desktop app, installed or not, use the environment variables. `MFD_DISPLAY=<n>` also forces a display, counting from 0.
@@ -280,7 +312,7 @@ The variables are described in [docs/variables.md](docs/variables.md).
 
 If nothing here helps, [open an issue](https://github.com/Syno0/SC-MFD/issues/new).
 
-- **The MFD stays disconnected:** check that Game Telemetry is on and that you have spawned, then run `npm run diag` (from source).
+- **The MFD stays disconnected:** check that [Game Telemetry is on](#connecting-to-the-game) and that you have spawned, then run `npm run diag` (from source).
 - **No session data, or the passphrase is not found:** the game may be in an unusual folder. Run `setx SC_GAME_DIR "D:\path\to\StarCitizen"`, then restart the MFD.
 - **"The bridge is already running":** just open the address shown.
 - **The port is used by another program:** choose another one with `npm start -- --port 8743`.
