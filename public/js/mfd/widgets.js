@@ -12,7 +12,7 @@ import { VEHICLE_WIDGETS, parseSeat, prettyVehicle, seatVehicle, splitName } fro
 import { createFightLog, FIGHT_CATS } from './fightlog.js';
 import { capByCat, createLogFilter, filterButton, openLogFilter } from './log-filter.js';
 import { MAP_WIDGETS } from './widgets-map.js';
-import { QT, fmtDur, fmtDist, placeName } from './quantum.js';
+import { QT, QT_BODY, qtPanel, fmtDur, placeName } from './quantum.js';
 
 export { prettyVehicle };
 
@@ -662,47 +662,28 @@ export const WIDGETS = {
     },
   }),
 
-  // ---- navigation quantique : 5.0 vehicle.state.quantum_travel (état, destination, spool, calibration, ETA, distance),
-  //      complété par Game.log (départ, carburant estimé, heure d'arrivée) ; sans télémétrie 5.0 : Game.log seul
+  // ---- navigation quantique : même présentation et mêmes infos que le bandeau de saut (quantum.js), qui disparaît quand cette tuile est
+  //      affichée (CSS). Hors saut : dernière destination, carburant quantique, et Game.log (départ, carburant estimé, heure d'arrivée).
   nav: fromSession({
     title: T('Quantum Navigation', 'Navigation quantique'), icon: 'radar', paths: ['vehicle.state.quantum_travel'], size: [6, 4], min: [4, 3], qt: true, frames: true,
-    html: `<div class="tile info-tile"><div class="tile-label">${T('Quantum Navigation', 'Navigation quantique')} <span class="chip" data-st>—</span></div>
-      <div class="info-main" data-t>—</div><div class="info-sub" data-o></div><div class="info-foot" data-f></div></div>`,
+    html: `<div class="tile qt-tile">${QT_BODY}</div>`,
     setup(el) {
-      const [st, t, o, f] = ['st', 't', 'o', 'f'].map((k) => el.querySelector(`[data-${k}]`));
-      const pct = (v) => `${Math.round(clamp(v ?? 0, 0, 1) * 100)}${PCT}`;
-      const LV = { OFF: 'off', IDLE: 'ok', ALIGNING: 'warn', TRAVELING: 'warn', COOLDOWN: 'info' };
+      const paint = qtPanel(el.firstElementChild), pct = (v) => `${Math.round(clamp(v, 0, 1) * 100)}${PCT}`;
       return (s) => {
-        const fr = ctx.sc?.frame, n = s?.nav;
-        const q = fr?.header ? fr.vehicle?.state?.quantum_travel : null;
-        const qs = q ? SCTelemetry.short(q.state) : null;
-        const qfuel = fr?.vehicle?.state?.flight?.instruments?.quantum_fuel;
+        if (QT.view) { setLevel(el, { align: 'warn', travel: 'info', tunnel: 'info', done: 'ok' }[QT.view.phase]); return paint(QT.view); }
+        const fr = ctx.sc?.frame, n = s?.nav, q = fr?.header ? fr.vehicle?.state?.quantum_travel : null;
+        const qs = q ? SCTelemetry.short(q.state) : null, fuel = fr?.vehicle?.state?.flight?.instruments?.quantum_fuel;
         // la destination disparaît des frames une fois arrivé (IDLE) : on garde celle du dernier saut
-        const dest = q?.destination?.display_name || (QT.active ? QT.label : null) || placeName(n?.label, fr, s) || QT.label;
-        setText(st, qs && qs !== 'UNSPECIFIED' ? enumFr(qs) : QT.active ? T('Traveling', 'En saut') : '—');
-        setLevel(st, QT.active ? 'warn' : LV[qs] ?? 'off');
-        setText(t, dest ?? T('No destination', 'Aucune destination'));
-        t.title = q?.destination?.id ?? n?.destination ?? '';
+        const dest = q?.destination?.display_name || placeName(n?.label, fr, s) || QT.label;
         const arrived = n?.arrivedAt && (!n.at || n.arrivedAt >= n.at);
-        if (QT.active) { // en saut : ETA du jeu (5.0) sinon estimation (quantum.js)
-          const sec = (Date.now() - QT.startAt) / 1000;
-          setText(o, [QT.remaining != null ? T(`${fmtDist(QT.remaining)} remaining`, `${fmtDist(QT.remaining)} restants`) : null,
-            QT.speed >= 0.01 * 299792458 ? `${(QT.speed / 299792458).toLocaleString(LOCALE, { maximumFractionDigits: 2 })} c` : null,
-            n?.start ? T(`from ${n.start}`, `depuis ${n.start}`) : null].filter(Boolean).join(' · '));
-          setText(f, QT.eta ? `${T('Arrival in', 'Arrivée dans')} ${QT.etaSource === T('game data', 'donnée du jeu') ? '' : '≈ '}${fmtDur(QT.eta - sec)}` : T(`Traveling for ${fmtDur(sec)}`, `En saut depuis ${fmtDur(sec)}`));
-          return setLevel(el, 'warn');
-        }
-        if (qs === 'ALIGNING') {
-          setText(o, `Spool ${pct(q.spool_ratio)} · Calibration ${pct(q.calibration_ratio)}`);
-        } else {
-          const calc = n?.requested && n.requested !== n.destination ? T(`Calculated route: ${n.requestedLabel ?? n.requested}`, `Itinéraire calculé : ${n.requestedLabel ?? n.requested}`) : null;
-          const spool = q && q.spool_ratio > 0 && q.spool_ratio < 1 ? `Spool ${pct(q.spool_ratio)}` : null;
-          setText(o, [spool, n?.start ? T(`From: ${n.start}`, `Départ : ${n.start}`) : null, calc].filter(Boolean).join(' · '));
-        }
-        setText(f, [typeof qfuel === 'number' ? T(`Quantum fuel ${pct(qfuel)}`, `Carburant quantique ${pct(qfuel)}`) : null,
-          n?.fuel != null ? T(`estimated need ${Math.round(n.fuel).toLocaleString(LOCALE)}`, `besoin estimé ${Math.round(n.fuel).toLocaleString(LOCALE)}`) : null,
-          arrived ? T(`arrived at ${hhmmOf(n.arrivedAt)}`, `arrivé à ${hhmmOf(n.arrivedAt)}`) : n?.at ? T(`set at ${hhmmOf(n.at)}`, `choisie à ${hhmmOf(n.at)}`) : null].filter(Boolean).join(' · '));
-        setLevel(el, qs === 'ALIGNING' ? 'warn' : qs === 'OFF' ? 'off' : q || n ? (arrived ? 'ok' : 'info') : 'off');
+        setLevel(el, !qs || qs === 'OFF' ? 'off' : 'info');
+        paint({
+          phase: 'idle', dest: dest ?? T('No destination', 'Aucune destination'), p: 0,
+          state: [T('Quantum Navigation', 'Navigation quantique'), qs && qs !== 'UNSPECIFIED' ? enumFr(qs) : null].filter(Boolean).join(' · '),
+          title: T('Quantum fuel', 'Carb. quantique'), value: typeof fuel === 'number' ? pct(fuel) : '—',
+          stats: [n?.start && [T('From', 'Départ'), n.start], n?.fuel != null && [T('Est. need', 'Besoin est.'), Math.round(n.fuel).toLocaleString(LOCALE)],
+            arrived ? [T('Arrived', 'Arrivée'), hhmmOf(n.arrivedAt)] : n?.at && [T('Set', 'Choisie'), hhmmOf(n.at)]].filter(Boolean),
+        });
       };
     },
   }),

@@ -65,6 +65,24 @@ function mockPlace(seated, now = Date.now()) {
   return [system, [at.id, at.name]];
 }
 
+// --mock-jump : passages de jump point à la chaîne (12 s devant le portail, 92 s de tunnel), comme relevé en jeu (test/jump-tunnel.json) :
+// vitesse figée, pic de G, carburant quantique qui baisse, système suivant annoncé 12 s avant la sortie.
+const JUMPS = [['Nyx', 'RR_JP_NyxCastra', 'Stanton'], ['Stanton', 'RR_JP_StantonPyro', 'Pyro'], ['Pyro', 'RR_JP_PyroNyx', 'Nyx']];
+export function applyJump(f, t) {
+  const v = f.vehicle?.state, p = (t % 104) - 12, [from, gate, to] = JUMPS[Math.floor(t / 104) % JUMPS.length];
+  if (!v) return f;
+  const i = v.flight.instruments, sys = p < 80 ? from : to;
+  f.actor.state.location.hierarchy = [{ id: `${sys}SolarSystem`, display_name: `${sys} System` }, ...(p < -4 ? [{ id: gate, display_name: `${to} Gateway` }] : [])];
+  f.actor.state.location.jurisdiction = null;
+  v.quantum_travel = { state: 'QUANTUM_TRAVEL_STATE_IDLE', spool_ratio: 0, calibration_ratio: 0 };
+  v.health = 1;
+  if (p < 0) return f;
+  i.speed = 1200;
+  i.g_meter.current = p < 1 ? 204 : 3 + Math.abs(Math.sin(t)) * 8;
+  i.quantum_fuel = 0.88 - Math.max(0, p - 5) * 0.0028;
+  return f;
+}
+
 export function createMockGame() {
   const t0 = Date.now();
   const s = {
@@ -336,8 +354,8 @@ export function createMockGame() {
 }
 
 // passphrase : comme la 5.0 (exe du 05/12/2026), exige `authorization: Bearer <phrase>` sinon UNAUTHENTICATED.
-export function startMockGame(port = 2943, { intervalMs = 50, log = console.log, passphrase = null } = {}) {
-  const game = createMockGame();
+export function startMockGame(port = 2943, { intervalMs = 50, log = console.log, passphrase = null, jump = false } = {}) {
+  const game = createMockGame(), t0 = Date.now();
   const server = new grpc.Server();
   const denied = (call) => {
     if (!passphrase || call.metadata.get('authorization')[0] === `Bearer ${passphrase}`) return null;
@@ -351,7 +369,7 @@ export function startMockGame(port = 2943, { intervalMs = 50, log = console.log,
       // Comme le jeu (doc officielle) : `tracked_contract.details` envoyé une fois par révision et par client.
       let sentRevision = null;
       const timer = setInterval(() => {
-        const f = game.frame(), tc = f.actor?.state?.tracked_contract;
+        const f = jump ? applyJump(game.frame(), (Date.now() - t0) / 1000) : game.frame(), tc = f.actor?.state?.tracked_contract;
         if (tc?.details) { if (sentRevision === tc.revision) delete tc.details; else sentRevision = tc.revision; }
         call.write(f);
       }, intervalMs);

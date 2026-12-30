@@ -17,6 +17,7 @@
 //   --no-gamelog       ne pas lire Game.log
 //   --no-update-check  ne pas demander à GitHub si une nouvelle version existe
 //   --mock-passphrase p  avec --mock : le faux jeu exige cette phrase (test de l'authentification 5.0)
+//   --mock-jump        avec --mock : passages de jump point à la chaîne
 //   --real-gamelog     avec --mock : lire le vrai Game.log au lieu de la fausse session de démonstration
 //   --passphrase p     SC_TELEMETRY_PASSPHRASE  phrase secrète de la télémétrie (5.0) ; sinon USER.cfg, profil du jeu, saisie MFD
 //   --public           MFD_PUBLIC=1  démo en ligne : force --mock, refuse redémarrage et phrase secrète, limite les visiteurs
@@ -490,7 +491,7 @@ async function main() {
   if (cfg.mock) {
     let mock;
     for (let i = 0; !mock; i++) {
-      try { mock = await startMockGame(2943, { log, passphrase: opt('mock-passphrase', 'MOCK_PASSPHRASE', null) }); } catch (err) {
+      try { mock = await startMockGame(2943, { log, passphrase: opt('mock-passphrase', 'MOCK_PASSPHRASE', null), jump: flag('mock-jump') }); } catch (err) {
         if (!cfg.waitPort || i >= 50) throw err;
         await new Promise((r) => setTimeout(r, 200));
       }

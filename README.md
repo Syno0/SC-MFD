@@ -146,9 +146,17 @@ On every page, an orange warning appears when your hull or your health drops bel
 
 ### Map
 
-A 3D map of Stanton, Pyro and Nyx, from the whole system down to each planet, moon and outpost. Drag to turn, pinch to zoom, tap a place for its details. It shows where you are, follows your quantum jumps live and lists the latest ones. Contract objectives appear when the game gives their coordinates.
+A 3D map of Stanton, Pyro and Nyx, from the whole system down to each planet, moon and outpost. Drag to turn, pinch to zoom, tap a place for its details. It shows where you are, draws your quantum route in green during a jump and lists the latest ones. Contract objectives appear when the game gives their coordinates.
 
 The game sends the name of the place you are at, not your coordinates. In open space, the map therefore shows your last known position, and near a planet it does not know the exact spot. It cannot set a quantum route either: the game offers no action for that.
+
+![Map page, around microTech](docs/images/map.webp)
+
+![Map page during a quantum jump](docs/images/map-jump.webp)
+
+When you go through a jump point, the edges of the screen turn into a tunnel. It starts in the color of the system you leave and slowly takes the color of the one you enter, with a countdown to the exit.
+
+![Going through a jump point from Stanton to Pyro](docs/images/jump-point.gif)
 
 ### Session
 
@@ -172,7 +180,7 @@ Tap the pencil, then **Settings**.
 
 ![Settings page](docs/images/settings.webp)
 
-- **Automatic tabs:** the MFD changes page when you sit down or stand up, goes to Combat when you fire or your ship is hit, and to Flight when you switch to NAV mode or start a quantum jump. Turn each one off, or choose another page.
+- **Automatic tabs:** the MFD changes page when you sit down or stand up, goes to Combat when you fire or your ship is hit, to Flight when you switch to NAV mode, and to the Map during a quantum jump, then back to Flight. You can turn each one off, and choose the page for all but the last.
 - **Potato mode:** the MFD already limits itself to 30 frames per second. This mode cuts CPU and GPU use further: five updates per second, no animations, still hologram.
 
 ### And also
@@ -278,6 +286,7 @@ Other commands:
 | `npm run list-actions` | Lists the actions the game accepts |
 | `npm run diag` | Tests the connection to the game |
 | `npm run starmap` | Rebuilds the map data from the game files. Close the game first |
+| `npm run mock -- --mock-jump` | Demo that goes through one jump point after another |
 | `npm run holo -- --all` | Downloads every hologram in advance (about 1.4 GB) |
 
 ## Building your own page

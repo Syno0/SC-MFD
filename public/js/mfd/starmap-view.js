@@ -3,6 +3,7 @@
 // texture (astres dessinés par shader). Étiquettes en HTML, sans chevauchement, les plus importantes d'abord.
 // Échelles : système = distances réelles, astres grossis ; astre = lieux de surface exacts, distances autour en logarithme (une lune est à
 // ~100 rayons : à l'échelle, on ne verrait rien). Les directions sont toujours exactes.
+import { JUMP_COLOR } from './jump-watch.js';
 import { addJob, wake, potato, onPotato } from './motion.js';
 import { dist } from './starmap-pos.js';
 
@@ -65,12 +66,13 @@ export function createMapView(el, map, { onSelect = () => {}, onLevel = () => {}
   let shown = { outpost: true, asteroid: true };
   const cam = { yaw: 0.5, pitch: 0.75, dist: 100 }, goal = { ...cam }, at = [0, 0, 0], goalAt = [0, 0, 0];
   let limits = [10, 160], selected = null, me = null, trip = null, markers = [];
-  let lineDone = null, lineLeft = null, framed = null, markSig = '[]';
+  let route = null, framed = null, track = false, markSig = '[]';
 
   el.classList.add('smap');
   const labels = document.createElement('div'); labels.className = 'smap-labels';
   const meEl = document.createElement('div'); meEl.className = 'smap-me'; meEl.innerHTML = '<i></i><span></span>'; meEl.hidden = true;
-  labels.append(meEl);
+  const routeEls = ['done', 'left'].map((c) => { const e = document.createElement('div'); e.className = `smap-route ${c}`; e.hidden = true; return e; });
+  labels.append(...routeEls, meEl);
   const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize);
 
   function init(three) {
@@ -106,7 +108,7 @@ export function createMapView(el, map, { onSelect = () => {}, onLevel = () => {}
     if (root) scene.remove(root);
     for (const it of items) it.el?.remove();
     root = new T.Group(); scene.add(root);
-    items = []; globes = []; swell = 1; dots = null; lineDone = lineLeft = null; bodyR = 0;
+    items = []; globes = []; swell = 1; dots = null; route = null; bodyR = 0;
   }
   const seed = (id) => [...id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 997, 7) / 10;
   function sphere(o, r, p, color) {
@@ -166,11 +168,11 @@ export function createMapView(el, map, { onSelect = () => {}, onLevel = () => {}
     limits = [16, 75]; view({ yaw: 0.25, pitch: 0.95, dist: 48 });
   }
   const extent = (s) => (s.extent ??= Math.max(...s.objects.filter((o) => o.cat === 'planet' || o.cat === 'gate').map((o) => Math.hypot(o.pos[0], o.pos[1]))));
-  const line = (points, color, opacity, dashed = false, over = false) => {
+  const line = (points, color, opacity, dashed = false) => {
     const dash = Math.min(0.5, points[0].distanceTo(points[1]) / 16 || 0.1);
     const l = new T.Line(new T.BufferGeometry().setFromPoints(points), dashed ? new T.LineDashedMaterial({ color, transparent: true, opacity, dashSize: dash, gapSize: dash * 0.8, depthWrite: false }) : new T.LineBasicMaterial({ color, transparent: true, opacity, depthWrite: false }));
     if (dashed) l.computeLineDistances();
-    l.renderOrder = 1; l.material.depthTest = !over; root.add(l);
+    l.renderOrder = 1; root.add(l);
     return l;
   };
 
@@ -244,7 +246,7 @@ export function createMapView(el, map, { onSelect = () => {}, onLevel = () => {}
     if (level.mode === 'galaxy') buildGalaxy(); else if (level.mode === 'system') buildSystem(s); else buildBody(s, map.byId.get(level.id));
     for (const m of markers) addMarker(m);
     items.sort((a, b) => b.prio - a.prio);
-    buildDots(); updateTrip();
+    buildDots(); updateTrip(); aim();
     start();
   }
   /** Même niveau, contenu changé : le cadrage ne bouge pas. */
@@ -270,26 +272,55 @@ export function createMapView(el, map, { onSelect = () => {}, onLevel = () => {}
     if (level.mode === 'body') { const b = map.byId.get(level.id); if (code !== level.code || dist(pos, b.pos) > Math.max(b.r * 60, b.cat === 'planet' ? NEAR_BODY : 0)) return null; }
     return project(pos, code);
   }
-  /** « Me suivre » pendant un saut : cadre le trajet entier (un saut court serait invisible à l'échelle du système), puis revient. */
-  function frameTrip(follow) {
-    const key = follow && level.mode === 'system' && trip?.fromPos && trip.to ? trip : null;
+  /** « Me suivre » : zoome sur le joueur quand son lieu change ; pendant un saut, cadre le trajet entier. Entre-temps, le doigt garde la main. */
+  function aim() {
+    if (!track || !level || level.mode === 'galaxy') { framed = null; return; }
+    const system = level.mode === 'system', t = system && trip?.fromPos && trip.to ? trip : null;
+    const key = t ?? (trip || !me?.pos ? 'all' : me.pos.join());
     if (key === framed) return;
-    if (key) {
-      const a = project(trip.fromPos, trip.system), b = project(trip.to.pos, trip.system);
+    if (t) {
+      const a = project(t.fromPos, t.system), b = project(t.to.pos, t.system);
       if (!a || !b) return;
       goalAt.splice(0, 3, ...a.map((v, i) => (v + b[i]) / 2));
       goal.dist = Math.max(13, Math.min(92, dist(a, b) * 2.6));
-    } else if (follow && level.mode === 'system') { goalAt.fill(0); goal.dist = 92; }
+    } else if (key === 'all') { if (system) { goalAt.fill(0); goal.dist = 92; } }
+    else {
+      const p = place(me.pos, me.system);
+      if (!p) return;
+      const r = Math.hypot(...p);
+      if (system) { goalAt.splice(0, 3, ...p); goal.dist = 22; }
+      else if (r > 0.01) { // on tourne autour de l'astre jusqu'à avoir le lieu en face, sans quitter son centre
+        const yaw = Math.atan2(p[0], p[2]) - 0.15;
+        goalAt.fill(0);
+        goal.yaw = yaw + Math.round((cam.yaw - yaw) / (2 * Math.PI)) * 2 * Math.PI;
+        goal.pitch = Math.max(-1.3, Math.min(1.3, Math.asin(p[1] / r) + 0.15));
+        goal.dist = Math.min(limits[1], r + 8);
+      }
+    }
     framed = key;
   }
+  /** Vue des systèmes : point entre les deux étoiles pendant un passage de jump point. */
+  const inTunnel = (j) => { const a = project(null, j.from), b = project(null, j.to); return a.map((v, i) => v + (b[i] - v) * j.p); };
   function updateTrip() {
-    if (!root) return;
-    for (const l of [lineDone, lineLeft]) if (l) { root.remove(l); l.geometry.dispose(); l.material.dispose(); }
-    lineDone = lineLeft = null;
-    if (!trip?.fromPos || !trip.to || !me?.pos || level.mode === 'galaxy') return;
-    const pts = [trip.fromPos, me.pos, trip.to.pos].map((p) => (level.mode === 'system' ? project(p, trip.system) : place(p, trip.system)));
-    if (pts[0] && pts[1]) lineDone = line([new T.Vector3(...pts[0]), new T.Vector3(...pts[1])], '#3ddc97', 0.95, false, true);
-    if (pts[1] && pts[2]) lineLeft = line([new T.Vector3(...pts[1]), new T.Vector3(...pts[2])], '#3ddc97', 0.65, true, true);
+    route = null;
+    const j = me?.tunnel;
+    routeEls.forEach((e, i) => { const c = JUMP_COLOR[i ? j?.to : j?.from]; if (c) e.style.setProperty('--ok', c); else e.style.removeProperty('--ok'); }); // une moitié par système
+    if (j && root && level.mode === 'galaxy') { if (GALAXY[j.from] && GALAXY[j.to]) route = [project(null, j.from), inTunnel(j), project(null, j.to)]; return; }
+    if (!root || !trip?.fromPos || !trip.to || !me?.pos || level.mode === 'galaxy') return;
+    const pts = [trip.fromPos, me.pos, trip.to.pos].map((p) => place(p, trip.system));
+    if (pts.every(Boolean)) route = pts;
+  }
+  /** Route quantique en vert : trait plein parcouru, pointillé restant. En HTML, car WebGL ne trace que des traits d'un pixel. */
+  function drawRoute() {
+    const s = route?.map((p) => { const q = screen(p); return v3.z < 1 ? q : null; });
+    routeEls.forEach((e, i) => {
+      const a = s?.[i], b = s?.[i + 1], on = !!(a && b);
+      if (e.hidden === on) e.hidden = !on;
+      if (!on) return;
+      const dx = b[0] - a[0], dy = b[1] - a[1];
+      e.style.width = `${Math.hypot(dx, dy).toFixed(1)}px`;
+      e.style.transform = `translate(${a[0].toFixed(1)}px, ${a[1].toFixed(1)}px) rotate(${Math.atan2(dy, dx).toFixed(4)}rad)`;
+    });
   }
 
   // ---------------------------------------------------------------- image
@@ -329,10 +360,12 @@ export function createMapView(el, map, { onSelect = () => {}, onLevel = () => {}
   function layout() {
     const u = rem(), taken = [[0, 0, W, 4.4 * u], [W - 5 * u, H - 9 * u, W, H]], max = level.mode === 'body' ? 26 : 34; // zones des boutons réservées
     const free = (r) => r[0] > 2 && r[1] > 2 && r[2] < W - 2 && r[3] < H - 2 && !taken.some((o) => r[0] < o[2] && o[0] < r[2] && r[1] < o[3] && o[1] < r[3]);
+    drawRoute();
     let mp = null;
-    const mine = me && (level.mode === 'galaxy' ? (me.system ? project(null, me.system) : null) : place(me.pos, me.system));
-    if (mine) { const s = screen(mine); if (s[2]) { mp = s; taken.push([s[0] - 1.1 * u, s[1] - 1.1 * u, s[0] + 1.1 * u + meEl.w, s[1] + 1.1 * u]); } }
-    if (meEl.hidden !== !mp) meEl.hidden = !mp;
+    if (!meEl.w && !meEl.hidden) { const s = meEl.lastElementChild; meEl.w = s.offsetWidth; meEl.h = s.offsetHeight; }
+    const mine = me && (level.mode === 'galaxy' ? (me.tunnel && GALAXY[me.tunnel.from] && GALAXY[me.tunnel.to] ? inTunnel(me.tunnel) : me.system ? project(null, me.system) : null) : place(me.pos, me.system));
+    if (mine) { const s = screen(mine); if (s[2]) { mp = s; const h = Math.max(1.1 * u, (meEl.h || 0) / 2); taken.push([s[0] - 1.1 * u, s[1] - h, s[0] + 1.1 * u + (meEl.w || 0), s[1] + h]); } }
+    if (meEl.hidden !== !mp) { meEl.hidden = !mp; if (mp && !meEl.w) start(); } // vient d'apparaître : une image de plus, avec sa vraie taille
     if (mp) meEl.style.transform = `translate(${mp[0].toFixed(1)}px, ${mp[1].toFixed(1)}px)`;
     let n = 0;
     const order = selected ? [selected, ...items.filter((it) => it !== selected)] : items;
@@ -420,18 +453,20 @@ export function createMapView(el, map, { onSelect = () => {}, onLevel = () => {}
     get level() { return level; },
     setLevel, zoom,
     center() { goalAt.fill(0); start(); },
+    setTrack(on) { track = on; },
+    /** Le prochain setPlayer() recadre sur le joueur, même s'il n'a pas bougé. */
+    refocus() { framed = null; },
     select(id) { select(items.find((it) => it.o.id === id) ?? null); },
-    /** Joueur : {pos, system, label, kind, heading} et saut en cours ; follow = garder le point au centre (vue système). */
+    /** Joueur : {pos, system, label, kind, heading} et saut en cours ; follow = voir aim(). */
     setPlayer(next, nextTrip, follow) {
-      me = next; trip = nextTrip;
+      me = next; trip = nextTrip; track = follow;
       const text = next?.label ?? '';
       const s = meEl.querySelector('span');
-      if (s.textContent !== text) { s.textContent = text; meEl.w = s.offsetWidth; }
-      meEl.w = s.offsetWidth || meEl.w || 0;
+      if (s.textContent !== text) { s.textContent = text; meEl.w = meEl.h = 0; } // mesurée une fois visible, dans layout()
       meEl.dataset.kind = next?.kind ?? '';
       if (!root) return;
       updateTrip();
-      frameTrip(follow);
+      aim();
       start();
     },
     setMarkers(list) {

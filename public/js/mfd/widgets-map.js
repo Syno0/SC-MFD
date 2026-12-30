@@ -6,6 +6,7 @@ import { ctx } from './ui.js';
 import { loadMap, createLocator, dist, isBody } from './starmap-pos.js';
 import { createMapView, bodyOf, planetOf, LINKS } from './starmap-view.js';
 import { fmtDur } from './quantum.js';
+import { potato } from './motion.js';
 
 const CAT = { star: T('Star', 'Étoile'), planet: T('Planet', 'Planète'), moon: T('Moon', 'Lune'), station: 'Station', gate: T('Gateway', 'Portail'), city: T('Landing Zone', 'Zone d\'atterrissage'),
   outpost: T('Outpost', 'Avant-poste'), asteroid: T('Asteroids', 'Astéroïdes'), lagrange: T('Lagrange Point', 'Point de Lagrange'), comm: T('Comm Array', 'Relais de communication'),
@@ -30,6 +31,14 @@ export const mapData = () => (ready ??= loadMap().then((map) => {
 const KIND = { travel: T('Quantum Travel', 'Saut quantique'), place: T('Here', 'Ici'), body: T('Nearby', 'À proximité'), last: T('Last known', 'Dernier connu'), system: T('System only', 'Système seul'), none: '—' };
 const LV = { travel: 'warn', place: 'ok', body: 'info', last: 'off', system: 'off', none: 'off' };
 
+/** Nom de la dernière position connue : le lieu, sinon « Près de … » (saut interrompu : point sans nom). */
+function lastName(map, P) {
+  if (P.obj) return P.obj.name;
+  let best = null, d = 3e6; // km : proche à l'échelle d'un système
+  if (P.pos) for (const o of map.system(P.system).objects) { const x = o.name && !o.hidden && o.cat !== 'asteroid' ? dist(o.pos, P.pos) : Infinity; if (x < d) { d = x; best = o; } }
+  return best ? T(`Near ${best.name}`, `Près de ${best.name}`) : null;
+}
+
 const starmap = {
   title: T('Star Map', 'Carte stellaire'), icon: 'map', paths: ['actor.state.location'], size: [12, 10], min: [7, 6],
   create(el) {
@@ -42,7 +51,7 @@ const starmap = {
       <div class="smap-card" hidden><small></small><b></b><span></span><button type="button"></button></div>
       <div class="smap-msg">${T('Loading the map…', 'Chargement de la carte…')}</div></div>`;
     const $ = (s) => el.querySelector(s), card = $('.smap-card'), msg = $('.smap-msg');
-    let view = null, data = null, off = null, offSession = null, dead = false, follow = localStorage.getItem('mfd.map.follow') !== '0', picked = null, enter = null;
+    let view = null, data = null, off = null, offSession = null, dead = false, follow = localStorage.getItem('mfd.map.follow') !== '0', picked = null, enter = null, arrivals = 0;
     let shown = { outpost: true, asteroid: true };
     try { shown = { ...shown, ...JSON.parse(localStorage.getItem('mfd.map.shown') ?? '{}') }; } catch { /* défaut */ }
 
@@ -52,21 +61,24 @@ const starmap = {
       // saut entre deux lieux de la même planète (lunes comprises) : vue de cette planète
       const local = P.kind === 'travel' && t.from && t.to && planetOf(map, t.from) === planetOf(map, t.to) ? planetOf(map, t.to) : null;
       const body = P.kind === 'travel' ? local : P.obj ? bodyOf(map, P.obj) : null;
-      return !P.system ? { mode: 'galaxy' } : body ? { mode: 'body', code: P.system, id: body.id } : { mode: 'system', code: P.system };
+      return !P.system || P.tunnel ? { mode: 'galaxy' } : body ? { mode: 'body', code: P.system, id: body.id } : { mode: 'system', code: P.system };
     };
     const setFollow = (on) => {
       if (follow !== on) localStorage.setItem('mfd.map.follow', on ? '1' : '0');
       follow = on;
+      view?.setTrack(on);
       $('[data-follow]').classList.toggle('active', on);
-      if (on) sync();
+      if (on) { view?.refocus(); sync(); }
     };
     function sync() {
       if (!view) return;
       const { loc } = data, P = loc.P;
+      // entrée en jeu : la carte revient sur le joueur, même si « Me suivre » était coupé
+      if (loc.arrivals !== arrivals) { arrivals = loc.arrivals; view.select(null); picked = null; return setFollow(true); }
       if (follow || !view.level) view.setLevel(homeLevel());
       view.setMarkers(loc.markers().map((m) => ({ id: m.id, name: m.title ?? CAT.mission, cat: 'mission', pos: m.pos, system: P.system, sys: P.system })));
-      const label = P.kind === 'last' ? T('Last known position', 'Dernière position connue') : P.kind === 'body' ? T('You are near', 'Vous êtes près de') + ` ${P.obj.name}` : T('You', 'Vous');
-      view.setPlayer(P.system ? { pos: P.pos, system: P.system, label, kind: P.kind } : null, P.kind === 'travel' ? P.trip : null, follow && !picked);
+      const label = P.kind === 'last' ? [lastName(data.map, P), T('Last known position', 'Dernière position connue')].filter(Boolean).join('\n') : P.kind === 'body' ? T('You are near', 'Vous êtes près de') + ` ${P.obj.name}` : T('You', 'Vous');
+      view.setPlayer(P.system ? { pos: P.pos, system: P.system, label: P.tunnel ? T('You', 'Vous') : label, kind: P.tunnel ? 'travel' : P.kind, tunnel: P.tunnel } : null, P.kind === 'travel' ? P.trip : null, follow && !picked);
       showCard();
     }
     function crumbs(l) {
@@ -110,7 +122,7 @@ const starmap = {
     el.addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b || !view) return;
-      if ('follow' in b.dataset) { picked = null; view.select(null); setFollow(!follow); if (follow) view.center(), sync(); }
+      if ('follow' in b.dataset) { picked = null; view.select(null); setFollow(!follow); }
       else if (b.dataset.zoom) view.zoom(Number(b.dataset.zoom));
       else if (b.dataset.show) { shown[b.dataset.show] = !shown[b.dataset.show]; localStorage.setItem('mfd.map.shown', JSON.stringify(shown)); chips(); view.setShown({ ...shown }); }
     });
@@ -127,7 +139,14 @@ const starmap = {
         onError: () => { msg.hidden = false; msg.textContent = T('3D view unavailable on this device', 'Vue 3D indisponible sur cet appareil'); },
       });
       view.setShown({ ...shown });
-      off = d.loc.subscribe(sync);
+      // en saut, le jeu envoie 20 positions par seconde pour un point qui avance de quelques pixels : 5 par seconde suffisent (1 en potato)
+      let drawn = 0, shownTrip = null;
+      off = d.loc.subscribe((P) => {
+        const n = Date.now();
+        if (P.kind === 'travel' && P.trip === shownTrip && d.loc.arrivals === arrivals && n - drawn < (potato() ? 1000 : 200)) return;
+        drawn = n; shownTrip = P.trip;
+        sync();
+      });
       offSession = ctx.sc?.on('session', sync);
       sync();
     }).catch((e) => { console.error('[map]', e); msg.textContent = T('Map unavailable', 'Carte indisponible'); });
@@ -165,11 +184,11 @@ const mappos = fromMap({
     if (P.kind === 'travel') {
       setText($('t'), `${t.fromName ?? '?'} → ${t.toName ?? '?'}`);
       setText($('o'), T(`${km(t.left)} of ${km(t.total)} left`, `${km(t.left)} restants sur ${km(t.total)}`));
-      setText($('f'), P.pos ? T(`${system} system`, `Système ${system}`) : T('Departure unknown: position not shown', 'Départ inconnu : position non affichée'));
+      setText($('f'), P.pos ? T(`${system} system`, `Système ${system}`) + (t.approx ? T(' · approximate departure', ' · départ approximatif') : '') : T('Departure unknown: position not shown', 'Départ inconnu : position non affichée'));
       return;
     }
     const names = P.names.map((n) => n.display_name).filter(Boolean);
-    setText($('t'), P.obj ? P.obj.name : names.at(-1) ?? T('Unknown', 'Inconnue'));
+    setText($('t'), (P.kind === 'last' ? lastName(map, P) : P.obj?.name) ?? names.at(-1) ?? T('Unknown', 'Inconnue'));
     setText($('o'), P.kind === 'last' ? T('The game gives no exact position in open space', 'Le jeu ne donne pas de position exacte dans l\'espace')
       : names.length > 1 ? names.slice(0, -1).join(' › ') : system ? T(`${system} system`, `Système ${system}`) : '');
     const jur = ctx.sc?.frame?.actor?.state?.location?.jurisdiction?.display_name;

@@ -3,6 +3,8 @@ import { SCTelemetry } from '../sc-telemetry.js';
 import { T, LOCALE, LANG, setLang, translatePage } from '../i18n.js';
 import { PAGES } from './pages.js';
 import { mapData } from './widgets-map.js';
+import { LINKS } from './starmap-view.js';
+import { dist } from './starmap-pos.js';
 import { Dashboard, uidOf, readSaved } from './dashboard.js';
 import { WIDGETS, Journal, FightLog, prettySeat } from './widgets.js';
 import { createHoloView } from './holo-view.js';
@@ -14,7 +16,7 @@ import { ctx, triggerMatching } from './ui.js';
 import { createFightWatch } from './fight.js';
 import { createHealthWarning } from './health-warning.js';
 import { createDamageFx } from './damage.js';
-import { createQuantumFx } from './quantum.js';
+import { createQuantumFx, QT } from './quantum.js';
 import { createContractPopup } from './contract-popup.js';
 import { setupWindowMode } from './window-mode.js';
 
@@ -22,7 +24,10 @@ translatePage();
 const $ = (s) => document.querySelector(s);
 const sc = new SCTelemetry();
 ctx.sc = sc;
-mapData().catch((e) => console.error('[map]', e)); // la position est suivie même si l'onglet Carte n'est pas affiché
+let galaxy = null; // { map, loc } une fois la carte chargée
+mapData().then((d) => (galaxy = d).loc.subscribe((P) => {
+  if (P.trip?.guessed && P.trip.toName && QT.active) QT.label = P.trip.toName; // destination non nommée par le jeu, retrouvée par la distance
+})).catch((e) => console.error('[map]', e)); // la position est suivie même si l'onglet Carte n'est pas affiché
 ctx.toast = (...a) => toast(...a);
 const state = {
   page: null, edit: false, drawer: false, lastFrame: 0,
@@ -207,7 +212,7 @@ function renderVehicleWait() {
 // ---------------------------------------------------------------- changement auto d'onglet assis / à pied
 // Réglage `mfd.autoswitch` : { on, foot, seat } (onglets) ; { fightOn, fight } = onglet affiché quand un combat commence ;
 // { navOn, nav } = onglet affiché quand on passe en mode NAV depuis l'onglet de combat ;
-// { quantumOn } = même onglet au départ d'un saut quantique, quel que soit l'onglet affiché. On ne bascule qu'au changement d'état (s'asseoir /
+// { quantumOn } = onglet Carte au départ d'un saut quantique, puis Pilotage à la fin (si la Carte est encore affichée), quel que soit l'onglet affiché. On ne bascule qu'au changement d'état (s'asseoir /
 // se lever), maintenu 0,6 s pour ignorer les transitions : on reste libre de changer d'onglet une fois assis.
 const AS_DEFAULT = { on: true, foot: 'actor', seat: 'flight', fightOn: true, fight: 'combat', navOn: true, quantumOn: true, nav: 'flight' };
 let asCfg = { ...AS_DEFAULT };
@@ -237,7 +242,10 @@ let masterMode = null, qtState = null;
 function navSwitch(f) {
   const qt = SCTelemetry.short(f.vehicle?.state?.quantum_travel?.state) || null, qtWas = qtState;
   qtState = qt;
-  if (qtWas && qtWas !== qt && qt === 'TRAVELING' && asCfg.quantumOn && !state.edit && state.page !== asCfg.nav) showPage(asCfg.nav);
+  if (qtWas && qtWas !== qt && qt === 'TRAVELING' && asCfg.quantumOn && !state.edit) {
+    if (state.page !== 'map') showPage('map');
+    mapData().then(({ loc }) => loc.recenter()).catch(() => {}); // cadre la route, même si « Me suivre » était coupé
+  } else if (qtWas === 'TRAVELING' && qt && qt !== qtWas && asCfg.quantumOn && !state.edit && state.page === 'map') showPage('flight'); // fin du saut ; un autre onglet choisi entre-temps est gardé
   const mode = SCTelemetry.short(f.vehicle?.state?.master_mode?.mode), was = masterMode;
   masterMode = mode || null;
   if (!was || was === mode || mode !== 'NAVIGATION') return;
@@ -567,7 +575,7 @@ function renderAutoSwitch() {
   asBox.classList.toggle('off', !asCfg.on);
   asBox.querySelector('[data-as-toggle]').classList.toggle('on', asCfg.on);
   asBox.classList.toggle('fight-off', !asCfg.fightOn);
-  asBox.classList.toggle('nav-off', !asCfg.navOn && !asCfg.quantumOn);
+  asBox.classList.toggle('nav-off', !asCfg.navOn);
   asBox.querySelector('[data-quantum-toggle]').classList.toggle('on', asCfg.quantumOn);
   asBox.querySelector('[data-nav-toggle]').classList.toggle('on', asCfg.navOn);
   asBox.querySelector('[data-fight-toggle]').classList.toggle('on', asCfg.fightOn);
@@ -586,7 +594,7 @@ asBox.addEventListener('click', (e) => {
     const key = b.parentElement.dataset.as, other = { foot: 'seat', seat: 'foot' }[key];
     if (other && asCfg[other] === b.dataset.tab) asCfg[other] = asCfg[key]; // même onglet des deux côtés : on échange
     asCfg[key] = b.dataset.tab;
-    toast(`${{ foot: T('On Foot', 'À pied'), seat: T('Seated', 'Assis'), fight: T('In combat', 'En combat'), nav: T('NAV / Quantum', 'NAV / Quantum') }[key]} → ${PAGES.find((p) => p.id === b.dataset.tab).label}`);
+    toast(`${{ foot: T('On Foot', 'À pied'), seat: T('Seated', 'Assis'), fight: T('In combat', 'En combat'), nav: 'NAV' }[key]} → ${PAGES.find((p) => p.id === b.dataset.tab).label}`);
   }
   localStorage.setItem('mfd.autoswitch', JSON.stringify(asCfg));
   renderAutoSwitch();
@@ -604,7 +612,16 @@ dmgBtn.addEventListener('click', () => {
 });
 
 // saut quantique : effet sur les bords + bandeau temps restant
-const qtFx = createQuantumFx(sc);
+const qtFx = createQuantumFx(sc, {
+  link() { // portail le plus proche de la dernière position → système d'arrivée probable (confirmé par le jeu avant la sortie)
+    const P = galaxy?.loc.P, here = P?.pos ?? galaxy?.loc.last?.pos;
+    if (!P?.system || !here) return null;
+    const list = LINKS.flatMap(([a, ga, b, gb]) => [[a, ga, b], [b, gb, a]]).filter(([a]) => a === P.system)
+      .map(([from, gate, to]) => ({ from, to, d: dist(galaxy.map.byId.get(gate).pos, here) })).sort((x, y) => x.d - y.d);
+    return list[0]?.d < 1e7 ? list[0] : null;
+  },
+});
+QT.subscribe(() => galaxy?.loc.setTunnel(QT.tunnel));
 const qtBtn = $('#qt-toggle');
 qtBtn.classList.toggle('on', qtFx.enabled);
 qtBtn.addEventListener('click', () => {

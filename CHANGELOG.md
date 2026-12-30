@@ -4,13 +4,16 @@
 
 Changes since version 0.4.0. Installers are on the [releases page](https://github.com/Syno0/SC-MFD/releases).
 
-## Unreleased
+## 0.6.0 (2026-12-30)
 
 ### Added
-- **Map** tab: a 3D map of Stanton, Pyro and Nyx, down to each planet, moon and outpost. It shows where you are, follows your Quantum Travel live and places contract objectives when the game gives their coordinates.
+- **Map** tab: a 3D map of Stanton, Pyro and Nyx, down to each planet, moon and outpost. It shows where you are, follows your Quantum Travel live and places contract objectives when the game gives their coordinates. It zooms in on you when you enter the game.
+- **Jump points:** a tunnel effect with glowing openings around the screen while you travel between systems, in the color of the system you leave, slowly changing halfway to the color of the one you enter. It shows the route, a countdown to the exit and the quantum fuel used. The map shows you moving from one system to the other.
 - **Position** and **Quantum Jumps** tiles: your current place, and your latest jumps with distance and duration.
 
 ### Changed
+- Starting a quantum jump now opens the **Map** tab instead of Flight, with your route in green, then returns to Flight when the jump ends. You can turn this off in Settings.
+- The **Quantum Navigation** tile now has the same design and information as the Quantum Travel popup. The popup only appears on tabs without this tile.
 - The Quantum Travel popup now uses the same colors and style as the tiles.
 
 ## 0.5.5 (2026-12-29)

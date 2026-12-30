@@ -10,7 +10,9 @@
 
 import { T, LOCALE, PCT } from '../i18n.js';
 import { addJob, wake, onPotato, potato, smooth } from './motion.js';
-import { setText } from './format.js';
+import { setText, esc } from './format.js';
+import { createTunnel } from './jump-tunnel.js';
+import { createJumpWatch, jumpMix, JUMP_COLOR, JUMP_S } from './jump-watch.js';
 
 const ENTER = 20000, LEAVE = 5000;   // m/s
 const C = 299792458;
@@ -23,6 +25,8 @@ export const QT = {
   active: false, startAt: 0, eta: null, etaSource: null, label: null, speed: 0, distance: 0,
   remaining: null,      // m restants (5.0)
   aligning: null,       // {spool, calib} pendant l'alignement (5.0)
+  tunnel: null,         // passage d'un jump point : {from, to (codes de système), p (avancement estimé 0–1)}
+  view: null,           // ce qu'affichent le bandeau et la tuile (alignement, saut, 6 s après l'arrivée), voir qtPanel()
   subscribe(fn) { subs.add(fn); return () => subs.delete(fn); },
 };
 const emit = () => { for (const fn of subs) fn(QT); };
@@ -112,29 +116,48 @@ export function placeName(label, frame, session = null) {
 export const fmtDist = (m) => (m >= 1e9 ? `${(m / 1e9).toLocaleString(LOCALE, { maximumFractionDigits: 2 })} Gm`
   : m >= 1e6 ? `${(m / 1e6).toLocaleString(LOCALE, { maximumFractionDigits: 0 })} Mm` : `${Math.round(m / 1e3)} km`);
 
-export function createQuantumFx(sc) {
-  // ---- éléments : bords (traînées d'étoiles sur canvas + halo) et bandeau
-  const fx = document.createElement('div');
-  fx.className = 'qt-fx';
-  fx.setAttribute('aria-hidden', 'true');
-  fx.innerHTML = '<canvas></canvas><div class="qt-glow"></div>';
-  const banner = document.createElement('div');
-  banner.className = 'qt-banner';
-  banner.innerHTML = `<div class="qt-body">
+/** Présentation commune au bandeau et à la tuile « Navigation quantique » : panel(vue) l'affiche.
+ *  vue = { phase: align | travel | done | idle, state, dest, title, value, p (avancement 0–1), stats: [[libellé, valeur]] } */
+export const QT_BODY = `<div class="qt-body">
       <div class="qt-state"><i></i><span data-state></span></div>
       <b class="qt-dest" data-dest></b>
       <div class="qt-eta"><small data-etal></small><b data-eta>—</b></div>
       <div class="qt-track"><i></i></div>
       <div class="qt-stats" data-stats></div>
-    </div>${['nw', 'ne', 'sw', 'se'].map((c) => `<span class="qt-corner" data-corner="${c}"></span>`).join('')}`;
+    </div>`;
+export function qtPanel(root) {
+  const [state, dest, title, value, stats] = ['state', 'dest', 'etal', 'eta', 'stats'].map((k) => root.querySelector(`[data-${k}]`)), bar = root.querySelector('.qt-track i');
+  let was = '';
+  return (v) => {
+    root.classList.toggle('align', v.phase === 'align');
+    root.classList.toggle('done', v.phase === 'done');
+    if (v.color) root.style.setProperty('--q', v.color); else root.style.removeProperty('--q'); // jump point : couleur du système
+    root.classList.toggle('idle', v.phase === 'idle');
+    setText(state, v.state); setText(dest, v.dest); setText(title, v.title); setText(value, v.value);
+    smooth(bar, 'width', v.p * 100, '%', 1);
+    const html = v.stats.map(([k, x]) => `<div><small>${esc(k)}</small><b>${esc(x)}</b></div>`).join('');
+    if (html !== was) { was = html; stats.innerHTML = html; }
+  };
+}
+
+/** link() → {from, to} (codes de système) du jump point le plus proche, ou null (carte). */
+export function createQuantumFx(sc, { link = () => null } = {}) {
+  // ---- éléments : bords (traînées d'étoiles sur canvas + halo) et bandeau
+  const fx = document.createElement('div');
+  fx.className = 'qt-fx';
+  fx.setAttribute('aria-hidden', 'true');
+  fx.innerHTML = '<canvas class="qt-tunnel"></canvas><canvas class="qt-stars"></canvas><div class="qt-glow"></div>';
+  const banner = document.createElement('div');
+  banner.className = 'qt-banner';
+  banner.innerHTML = `${QT_BODY}${['nw', 'ne', 'sw', 'se'].map((c) => `<span class="qt-corner" data-corner="${c}"></span>`).join('')}`;
   document.body.append(fx, banner);
   movable(banner);
-  const $ = (s) => banner.querySelector(s);
-  const canvas = fx.querySelector('canvas'), g = canvas.getContext('2d');
+  const paint = qtPanel(banner);
+  const canvas = fx.querySelector('.qt-stars'), g = canvas.getContext('2d');
   let enabled = localStorage.getItem(FX) !== '0';
 
   // ---- traînées d'étoiles : partent du centre, accélèrent vers les bords (le centre est masqué en CSS)
-  let stars = [], raf = false, w = 0, h = 0; // raf : traînées en cours
+  let stars = [], raf = false, tunnelOn = false, w = 0, h = 0; // raf : traînées en cours
   const spawn = (s = {}) => Object.assign(s, { a: Math.random() * Math.PI * 2, r: 0.15 + Math.random() * 0.4, v: 0.25 + Math.random() * 0.6, hue: 195 + Math.random() * 70 });
   function resize() {
     const dpr = Math.min(devicePixelRatio || 1, 1.5);
@@ -145,21 +168,34 @@ export function createQuantumFx(sc) {
     const cx = w / 2, cy = h / 2, R = Math.hypot(cx, cy);
     g.clearRect(0, 0, w, h);
     g.lineCap = 'round';
+    let color = null;
+    if (tunnelOn) {
+      const now = Date.now(), k = jumpK(now), pair = jumpColors();
+      drawTunnel((now - (watch.state?.startAt ?? now)) / 1000, k, pair);
+      color = k < 0.5 ? pair[0] : pair[1];
+    }
     for (const s of stars) {
       const r0 = s.r;
       s.v *= 1 + dt * 1.6; s.r += s.v * dt * (0.4 + s.r);
       if (s.r > 1.15) { spawn(s); continue; }
       const x0 = cx + Math.cos(s.a) * r0 * R * 0.95, y0 = cy + Math.sin(s.a) * r0 * R * 0.95;
       const x1 = cx + Math.cos(s.a) * s.r * R, y1 = cy + Math.sin(s.a) * s.r * R;
-      g.strokeStyle = `hsla(${s.hue}, 100%, ${70 + s.r * 20}%, ${Math.min(1, s.r * 1.2)})`;
+      g.globalAlpha = Math.min(1, s.r * 1.2);
+      g.strokeStyle = color ? (s.hue > 212 ? color : '#fff') : `hsl(${s.hue}, 100%, ${70 + s.r * 20}%)`;
       g.lineWidth = (0.8 + s.r * 2.6) * (w / 1600);
       g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
     }
+    g.globalAlpha = 1;
     return true;
   }
+  const drawTunnel = createTunnel(fx.querySelector('.qt-tunnel'));
+  const jumpColors = () => { const t = QT.tunnel ?? jumped, a = JUMP_COLOR[t?.from] ?? JUMP_COLOR[t?.to] ?? JUMP_COLOR.stanton; return [a, JUMP_COLOR[t?.to] ?? a]; };
+  const jumpK = (now) => (QT.tunnel ? jumpMix((now - watch.state.startAt) / 1000, QT.tunnel.to ? QT.tunnel.known : null) : 1);
   addJob(draw);
-  function startFx() {
+  function startFx(tunnel = false) {
     if (!enabled || raf || potato()) return;
+    tunnelOn = tunnel;
+    fx.classList.toggle('tunnel', tunnel);
     resize();
     stars = Array.from({ length: 140 }, () => { const s = spawn(); s.r = Math.random(); return s; });
     fx.classList.remove('arrive'); fx.classList.add('on');
@@ -200,7 +236,7 @@ export function createQuantumFx(sc) {
     stopFx(true);
     render(now);
     emit();
-    setTimeout(() => { if (!QT.active) banner.classList.remove('on', 'done'); }, 6000);
+    setTimeout(() => { if (!QT.active) { render(Date.now()); emit(); } }, 6050);
   }
   /** Saut confirmé par Game.log : on mémorise sa durée. */
   function record(t) {
@@ -211,9 +247,48 @@ export function createQuantumFx(sc) {
     localStorage.setItem(HIST, JSON.stringify(h.slice(-200)));
   }
 
+  // ---- jump point : tunnel aux couleurs des systèmes, même bandeau et même tuile que le quantum
+  const watch = createJumpWatch();
+  let jumped = null; // passage terminé, affiché 6 s
+  const sysName = (code) => (code ? code[0].toUpperCase() + code.slice(1) : '?');
+  function feedJump(f, now) {
+    const was = watch.state, what = watch.feed(f, now);
+    if (!what) return;
+    if (what === 'start') {
+      const l = link(), s = watch.state;
+      QT.tunnel = { from: s.from, to: l?.from === s.from ? l.to : null, known: 0, p: 0 };
+      jumped = null;
+      startFx(true);
+    } else if (what === 'system') {
+      if (QT.tunnel.to !== was.to) QT.tunnel.known = (now - was.startAt) / 1000;
+      QT.tunnel.to = was.to;
+    }
+    else {
+      const t = QT.tunnel, s = (now - was.startAt) / 1000, done = what === 'end' && !!was.to;
+      if (done) {
+        jumped = { ...t, s, until: now + 6000 };
+        setTimeout(() => { if (!QT.active && !QT.tunnel) { render(Date.now()); emit(); } }, 6050);
+      }
+      QT.tunnel = null;
+      stopFx(done);
+    }
+    render(now); emit();
+  }
+  function tunnelView(now) {
+    const t = QT.tunnel ?? jumped, dest = `${sysName(t.from)} → ${sysName(t.to)}`;
+    if (!QT.tunnel) return { phase: 'done', state: T('Jump complete', 'Passage terminé'), dest, title: T('Travel time', 'Durée du trajet'), value: fmtDur(t.s), p: 1, stats: [], color: JUMP_COLOR[t.to] };
+    const s = watch.state, el = (now - s.startAt) / 1000, pc = (v) => `${Math.round(v * 100)}${PCT}`;
+    t.p = Math.min(0.99, el / JUMP_S);
+    const [a, b] = jumpColors(), left = JUMP_S - el;
+    return { phase: 'tunnel', state: T('Jump Point', 'Jump point'), dest, p: t.p, color: `color-mix(in oklab, ${b} ${Math.round(jumpK(now) * 100)}%, ${a})`,
+      title: left > 0 ? T('Exit in', 'Sortie dans') : T('Exiting now', 'Sortie imminente'), value: fmtDur(Math.max(0, left)),
+      stats: s.left == null ? [] : [[T('Quantum fuel', 'Carb. quantique'), pc(s.left)], ...(s.fuel > s.left ? [[T('Used', 'Consommé'), pc(s.fuel - s.left)]] : [])] };
+  }
+
   function feed(f) {
     lastFrame = f;
     const now = Date.now();
+    feedJump(f, now);
     const v = f?.vehicle?.state?.flight?.instruments?.speed;
     const q = f?.vehicle?.state?.quantum_travel;
     if (q && q.state) return feedQt(q, v, now);
@@ -281,13 +356,16 @@ export function createQuantumFx(sc) {
   }
 
   function render(now) {
-    banner.classList.toggle('on', QT.active || !!QT.aligning || (endAt && now - endAt < 6000));
-    banner.classList.toggle('done', !QT.active && !QT.aligning && !!endAt);
-    banner.classList.toggle('align', !!QT.aligning && !QT.active);
+    if (QT.tunnel || (jumped && now < jumped.until && !QT.active && !QT.aligning)) {
+      banner.classList.add('on');
+      QT.view = tunnelView(now);
+      return paint(QT.view);
+    }
+    const on = QT.active || !!QT.aligning || !!(endAt && now - endAt < 6000);
+    banner.classList.toggle('on', on);
+    if (!on) { QT.view = null; return; }
     const aligning = QT.aligning && !QT.active, el = (now - QT.startAt) / 1000, fromGame = QT.etaSource === T('game data', 'donnée du jeu');
     const pc = (v) => `${Math.round(v * 100)}${PCT}`;
-    setText($('[data-state]'), aligning ? T('Preparing Quantum Travel', 'Préparation du saut') : QT.active ? T('Quantum Travel', 'Saut quantique') : T('Quantum arrival', 'Arrivée quantique'));
-    setText($('[data-dest]'), QT.label ?? T('Unknown destination', 'Destination inconnue'));
     let title, value, p; // chiffre principal et avancement 0–1
     const stats = []; // [libellé, valeur]
     if (aligning) {
@@ -308,16 +386,15 @@ export function createQuantumFx(sc) {
       else if (fromGame) stats.push([T('Progress', 'Trajet'), pc(p)]);
       else stats.push([T('Estimate', 'Estimation'), QT.etaSource]);
     }
-    setText($('[data-etal]'), title);
-    setText($('[data-eta]'), value);
-    smooth($('.qt-track i'), 'width', p * 100, '%', 1);
-    const html = stats.map(([k, v]) => `<div><small>${k}</small><b>${v}</b></div>`).join('');
-    if (html !== statsHtml) { statsHtml = html; $('[data-stats]').innerHTML = html; }
+    QT.view = {
+      phase: aligning ? 'align' : QT.active ? 'travel' : 'done', dest: QT.label ?? T('Unknown destination', 'Destination inconnue'), title, value, p, stats,
+      state: aligning ? T('Preparing Quantum Travel', 'Préparation du saut') : QT.active ? T('Quantum Travel', 'Saut quantique') : T('Quantum arrival', 'Arrivée quantique'),
+    };
+    paint(QT.view);
   }
-  let statsHtml = '';
-  setInterval(() => { if (QT.active) { render(Date.now()); emit(); } }, 500);
+  setInterval(() => { if (QT.active || QT.tunnel) { render(Date.now()); emit(); } }, 500);
 
-  onPotato((on) => { if (on) stopFx(false); else if (QT.active) startFx(); });
+  onPotato((on) => { if (on) stopFx(false); else if (QT.active || QT.tunnel) startFx(!!QT.tunnel); });
 
   sc.on('frame', feed);
   sc.on('session', onSession);
@@ -328,7 +405,7 @@ export function createQuantumFx(sc) {
       enabled = on;
       localStorage.setItem(FX, on ? '1' : '0');
       if (!on) stopFx(false);
-      else if (QT.active) startFx();
+      else if (QT.active || QT.tunnel) startFx(!!QT.tunnel);
     },
   };
 }
