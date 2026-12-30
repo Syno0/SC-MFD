@@ -88,6 +88,18 @@ export const PAGES = [
     ],
   },
   {
+    // Carte 3D : position tirée de la télémétrie (nom du lieu, saut en cours), coordonnées de data/starmap.json (starmap-pos.js).
+    id: 'map', label: T('Map', 'Carte'), icon: 'map', cols: 20, rows: 12,
+    scope: ['actor.state.location'],
+    widgets: ['starmap', 'mappos', 'trips', 'nav', 'contract', 'zone', 'session', 'journal'],
+    layout: [
+      { type: 'starmap', x: 0, y: 0, w: 14, h: 12 },
+      { type: 'mappos', x: 14, y: 0, w: 6, h: 4 },
+      { type: 'nav', x: 14, y: 4, w: 6, h: 4 },
+      { type: 'trips', x: 14, y: 8, w: 6, h: 4 },
+    ],
+  },
+  {
     // Infos lues dans Game.log par le pont (shard, serveur, build) : s'affichent même sans télémétrie.
     id: 'session', label: 'Session', icon: 'data', cols: 20, rows: 12,
     scope: [],

@@ -49,6 +49,7 @@ export const freshState = (file, branch) => ({
   // missions terminées pendant la session (ended : ids déjà comptés ; done : 5 derniers contrats réussis {id, title, at})
   missions: { completed: 0, failed: 0, ended: [], done: [] },
   nav: null,              // {destination, label, start, fuel, at, arrivedAt} : dernière destination quantique choisie
+  markers: [],            // [{id (objectif), missionId, title, pos: [x, y, z] km, at}] : objectifs placés dans le système solaire (carte)
   ship: null,             // {cls, name, piloting, at} : dernier vaisseau dont on a pris / relâché les commandes
   aboard: null,           // {name, owner, at} : canal de bord rejoint (« You have joined channel 'RSI Ursa Medivac : X' »)
   // kills : personnages tués (Actor Death, absent du log en 4.10) ; shipKills : vaisseaux détruits par le joueur ;
@@ -391,7 +392,9 @@ export function parseLine(s, line) {
 
   // ---- fin de mission et objectifs (messages du service de missions)
   if (line.includes('<MissionEnded>') && (m = line.match(/mission_id ([0-9a-f-]+) - mission_state MISSION_STATE_(\w+)/))) {
-    return missionEnded(s, line, m[1], MISSION_END[m[2]] ?? m[2].toLowerCase());
+    const n = s.markers.length;
+    s.markers = s.markers.filter((k) => k.missionId !== m[1]);
+    return missionEnded(s, line, m[1], MISSION_END[m[2]] ?? m[2].toLowerCase()) || s.markers.length !== n;
   }
   if ((line.includes('<ObjectiveUpserted>') || line.includes('<ObjectiveComplete>'))
     && (m = line.match(/mission_id ([0-9a-f-]+) - objective_id ([0-9a-f-]+) - state MISSION_OBJECTIVE_STATE_(\w+)/))) {
@@ -403,7 +406,7 @@ export function parseLine(s, line) {
     if (keys.length > 20) delete next[keys[0]];
     s.objectives = next;
     syncProgress(s);
-    return mid === s.contract?.missionId;
+    return mid === s.contract?.missionId || s.markers.some((k) => k.id === oid);
   }
 
   // ---- équipement porté par le joueur (l'id suit l'objet : arme dorsale → main → dos…)
@@ -457,6 +460,17 @@ export function parseLine(s, line) {
     if (!!s.transit === inn) return false;
     s.transit = inn ? { at: ts(line) } : null;
     addEvent(s, line, inn ? T('Boarded the tram / elevator', 'À bord du tram / de l’ascenseur') : T('Left the tram / elevator', 'Descendu du tram / de l’ascenseur'), 'info', 'ship', 'travel');
+    return true;
+  }
+
+  // ---- repère d'objectif : coordonnées dans la zone du repère. Sous 100 000 km, c'est une zone locale (astre, amas) que le log ne nomme
+  //      pas → impossible à placer, ignoré ; au-delà, ce sont celles du système solaire (Levski : à 9 km de sa position réelle, 2026-12-30)
+  if (line.includes('AddToPlayerDataBank>') && (m = line.match(/ZonePos: x: (-?[\d.]+), y: (-?[\d.]+), z: (-?[\d.]+), missionId\[([0-9a-f-]+)\], objectiveId\[([^\]]+)\]/))) {
+    const pos = [m[1], m[2], m[3]].map((v) => Math.round(v / 10) / 100);
+    if (Math.hypot(...pos) < 1e5 || s.contracts[m[4]]?.ended) return false;
+    const old = s.markers.find((k) => k.id === m[5]);
+    if (old && old.pos.every((v, i) => Math.abs(v - pos[i]) < 1)) return false;
+    s.markers = [...s.markers.filter((k) => k.id !== m[5]), { id: m[5], missionId: m[4], title: s.contracts[m[4]]?.title ?? null, pos, at: ts(line) }].slice(-20);
     return true;
   }
 

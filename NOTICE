@@ -10,6 +10,7 @@ and is not covered by the Apache License of this project:
 
 - public/img/skeleton.png and public/img/skeleton-fill.png
 - proto/sc_telemetry_v1.proto
+- public/data/starmap.json (names and positions of places)
 - game content visible in the screenshots under docs/images/
 
 SC MFD is an unofficial fan project, not affiliated with Cloud Imperium Games.

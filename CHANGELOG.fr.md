@@ -6,6 +6,10 @@ Changements depuis la version 0.4.0. Les installeurs sont sur la [page des relea
 
 ## À venir
 
+### Ajouté
+- Onglet **Carte** : une carte 3D de Stanton, Pyro et Nyx, jusqu'à chaque planète, lune et avant-poste. Elle montre où vous êtes, suit vos sauts quantiques en direct et place les objectifs de contrat quand le jeu donne leurs coordonnées.
+- Tuiles **Position** et **Sauts quantiques** : le lieu actuel, et les derniers sauts avec distance et durée.
+
 ### Modifié
 - La popup de saut quantique reprend les couleurs et le style des tuiles.
 

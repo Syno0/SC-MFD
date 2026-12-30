@@ -6,6 +6,10 @@ Changes since version 0.4.0. Installers are on the [releases page](https://githu
 
 ## Unreleased
 
+### Added
+- **Map** tab: a 3D map of Stanton, Pyro and Nyx, down to each planet, moon and outpost. It shows where you are, follows your Quantum Travel live and places contract objectives when the game gives their coordinates.
+- **Position** and **Quantum Jumps** tiles: your current place, and your latest jumps with distance and duration.
+
 ### Changed
 - The Quantum Travel popup now uses the same colors and style as the tiles.
 

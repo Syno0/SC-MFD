@@ -11,6 +11,7 @@ import { tile, gauge, iconBody, bind, ctx, na50 } from './ui.js';
 import { VEHICLE_WIDGETS, parseSeat, prettyVehicle, seatVehicle, splitName } from './widgets-vehicle.js';
 import { createFightLog, FIGHT_CATS } from './fightlog.js';
 import { capByCat, createLogFilter, filterButton, openLogFilter } from './log-filter.js';
+import { MAP_WIDGETS } from './widgets-map.js';
 import { QT, fmtDur, fmtDist, placeName } from './quantum.js';
 
 export { prettyVehicle };
@@ -250,6 +251,7 @@ function fromSession({ title, icon: ic, paths = [], size, min, html, setup, tick
 // ---------------------------------------------------------------- types de widgets
 export const WIDGETS = {
   ...VEHICLE_WIDGETS,
+  ...MAP_WIDGETS,
   health: simpleTile({
     title: T('Health', 'Santé'), ic: 'health', kind: 'ring', tone: 'health', paths: ['actor.vitals.health'],
     read: (f) => {

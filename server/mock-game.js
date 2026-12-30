@@ -26,11 +26,15 @@ const QT_PERIOD = 150, QT_START = 60, QT_LEN = 40;
 // Autour du saut : passage en mode NAV (boucliers coupés, qui se vident comme en jeu), puis retour en SCM. Ensuite deux gros impacts
 // (coque sous 50 %, puis sous 25 %) et réparation : avertissement de santé, journal de combat.
 const NAV_START = 44, NAV_END = 106, HURT_AT = 116, CRIT_AT = 127, FIXED_AT = 139;
+// Un aller, un retour : microTech ↔ MIC-L1 (vrais identifiants et vraie distance, pour la carte).
+const QT_PLACES = [{ id: 'Stanton4', name: 'microTech' }, { id: 'RR_MIC_L1', name: 'MIC-L1 Shallow Frontier Station' }];
+const QT_DIST = 4.341e9, QT_CRUISE = QT_DIST / (QT_LEN - 3); // m, m/s
+const qtLeg = (now = Date.now()) => { const back = Math.floor(now / 1000 / QT_PERIOD) % 2; return { from: QT_PLACES[back], to: QT_PLACES[1 - back] }; };
 const qtPhase = (now = Date.now()) => (now / 1000) % QT_PERIOD;
 /** Vitesse pendant le saut (m/s) ou null hors saut : accélération 4 s, croisière ~0,6 c, décélération 3 s. */
 /** Bloc vehicle.state.quantum_travel (5.0) synchronisé avec la démo : alignement 8 s avant, refroidissement 12 s après. */
 function qtBlock(now = Date.now()) {
-  const p = qtPhase(now) - QT_START, dest = { id: 'Stanton4b_Clio', display_name: 'Clio' };
+  const p = qtPhase(now) - QT_START, { to } = qtLeg(now), dest = { id: to.id, display_name: to.name };
   const st = (k) => `QUANTUM_TRAVEL_STATE_${k}`;
   if (p >= -8 && p < 0) {
     const r = (p + 8) / 8;
@@ -38,7 +42,7 @@ function qtBlock(now = Date.now()) {
   }
   if (p >= 0 && p < QT_LEN) {
     return { state: st('TRAVELING'), spool_ratio: 1, calibration_ratio: 1, destination: dest,
-      eta_seconds: QT_LEN - p, remaining_distance_m: Math.max(0, (QT_LEN - 3 - p) * 1.8e8) };
+      eta_seconds: QT_LEN - p, remaining_distance_m: Math.max(1000, (QT_LEN - 3 - p) * QT_CRUISE) };
   }
   if (p >= QT_LEN && p < QT_LEN + 12) return { state: st('COOLDOWN'), spool_ratio: 0, calibration_ratio: 0 };
   return { state: st('IDLE'), spool_ratio: 0, calibration_ratio: 0 };
@@ -48,8 +52,17 @@ const inQt = (now = Date.now()) => { const p = qtPhase(now) - QT_START; return p
 function qtSpeed(now = Date.now()) {
   const p = qtPhase(now) - QT_START;
   if (p < 0 || p >= QT_LEN) return null;
-  const cruise = 1.8e8;
+  const cruise = QT_CRUISE;
   return p < 4 ? 3e4 + (cruise * p) / 4 : p > QT_LEN - 3 ? 3e4 + (cruise * (QT_LEN - p)) / 3 : cruise;
+}
+
+/** actor.state.location.hierarchy : système seul pendant le saut, comme en jeu. */
+function mockPlace(seated, now = Date.now()) {
+  const system = ['StantonSolarSystem', 'Stanton System'], { from, to } = qtLeg(now), p = qtPhase(now) - QT_START;
+  if (!seated) return [system, ['Stanton4', 'microTech'], ['RR_MIC_LEO', 'Port Tressler']];
+  if (p >= 0 && p < QT_LEN) return [system];
+  const at = p < 0 ? from : to;
+  return [system, [at.id, at.name]];
 }
 
 export function createMockGame() {
@@ -124,8 +137,7 @@ export function createMockGame() {
         operator_mode: !s.seated ? 'ACTOR_OPERATOR_MODE_INACTIVE' : inQt() ? 'ACTOR_OPERATOR_MODE_QUANTUM_NAVIGATION'
           : s.mode === 'SCM' && pulse(t, 9, 2.2, 3) ? 'ACTOR_OPERATOR_MODE_COMBAT' : 'ACTOR_OPERATOR_MODE_FLIGHT',
         location: {
-          hierarchy: [{ id: 'Stanton', display_name: 'Stanton' }, { id: 'Stanton4', display_name: 'microTech' },
-            ...(s.seated ? [] : [{ id: 'Stanton4_PortTressler', display_name: 'Port Tressler' }])],
+          hierarchy: mockPlace(s.seated).map(([id, display_name]) => ({ id, display_name })),
           jurisdiction: { id: 'microTech', display_name: 'microTech' },
           armistice_zone: !s.seated,
         },
@@ -382,7 +394,7 @@ const MOCK_EVENTS = [ // tirés au hasard toutes les ~25 s ; noms de joueurs inv
   [T('Arrow (Anvil) destroyed · collision', 'Arrow (Anvil) détruit · collision'), 'info', 'ship', 'ships'],
   [T('Cutter (Drake) disabled · ejection', 'Cutter (Drake) neutralisé · éjection'), 'info', 'ship', 'ships'],
   [T('Purchase: 10 × Medpen hemozal (CureLife) — 2,650 aUEC · Hospital Pharmacy', 'Achat : 10 × Medpen hemozal (CureLife) — 2 650 aUEC · Hospital Pharmacy'), 'info', 'coin', 'money'],
-  [T('Quantum arrival: Clio', 'Arrivée quantique : Clio'), 'ok', 'radar', 'travel'],
+  [T('Quantum Drive arrived', 'Arrivée quantique'), 'ok', 'radar', 'travel'],
   [T('Received Blueprint: Hofstede-S1 Mining Laser', 'Plan reçu : Hofstede-S1 Mining Laser'), 'ok', 'data', 'contract'],
 ];
 
@@ -422,7 +434,8 @@ export function startMockSession({ intervalMs = 2000, onChange = () => {} } = {}
         activity: [{ name: T('Wingman-1', 'Ailier-1'), what: T('Calibrating quantum travel', 'Calibre un saut quantique'), done: false, at: iso(2 * 60e3) }],
       },
       loading: false, transit: null,
-      nav: { destination: 'Clio', label: 'Clio', start: 'microTech', fuel: 412500, at: iso(7 * 60e3), arrivedAt: null },
+      markers: [{ id: 'demo', missionId: 'demo', title: T('Elimination: Pirate Cell near Clio', 'Élimination : cellule pirate près de Clio'), pos: [22476728, 37091020, 500], at: iso(18 * 60e3) }],
+      nav: { destination: 'RR_MIC_L1', label: 'MIC-L1 Shallow Frontier Station', start: null, fuel: 412500, at: iso(7 * 60e3), arrivedAt: null },
       ship: { cls: 'DRAK_Cutlass_Black', name: 'Cutlass Black (Drake)', piloting: true, at: iso(12 * 60e3) },
       aboard: { name: 'Drake Cutlass Black', owner: T('Pilot', 'Pilote'), at: iso(12 * 60e3) },
       combat: {
@@ -461,7 +474,7 @@ export function startMockSession({ intervalMs = 2000, onChange = () => {} } = {}
       state.nav = { ...state.nav, arrivedAt: state.logUpdatedAt };
       state.events = [...state.events, ev(T(`Quantum arrival: ${state.nav.label}`, `Arrivée quantique : ${state.nav.label}`), 'ok', 'radar', 0, 'travel')].slice(-40);
     }
-    if (lastPhase < QT_START && ph >= QT_START) state.nav = { ...state.nav, at: state.logUpdatedAt, arrivedAt: null };
+    if (lastPhase < QT_START && ph >= QT_START) { const { from, to } = qtLeg(); state.nav = { ...state.nav, destination: to.id, label: to.name, start: from.name, at: state.logUpdatedAt, arrivedAt: null }; }
     lastPhase = ph;
     if (ticks % 20 < 4) { // ~8 s « sous le feu » toutes les ~40 s
       const a = state.combat.attacker;

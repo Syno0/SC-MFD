@@ -64,6 +64,11 @@ svg { display: block; }
 .tab svg { width: 1.9rem; height: 1.9rem; flex: none; }
 .tab.icon-only > span { display: none; }
 .tab.icon-only { padding: 0 1.1rem; }
+/* 7 onglets en français + les boutons de l'appli : resserrés pour que les boutons gardent leur largeur */
+.nav > .icon-btn { flex: none; }
+:lang(fr) .tabs { gap: .25rem; }
+:lang(fr) .tab { padding: 0 .55rem; gap: .45rem; letter-spacing: .04em; }
+:lang(fr) .nav { gap: .6rem; }
 .tab.active {
   color: #fff; border-color: var(--cyan);
   background: linear-gradient(180deg, rgba(79, 195, 255, .26), rgba(79, 195, 255, .05));
@@ -103,6 +108,8 @@ body.editing #edit-btn { background: var(--cyan); color: #00121f; border-color: 
   border-radius: .6rem; border: 1px solid var(--line); font-size: 1.05rem; letter-spacing: .1em; text-transform: uppercase; white-space: nowrap;
 }
 .status i { width: 1rem; height: 1rem; border-radius: 50%; background: currentColor; box-shadow: 0 0 .7rem currentColor; }
+/* bouton de plus dans l'en-tête : la pastille seule suffit quand tout va bien */
+.view-tools:has(> :is(.update-btn, .new-vars):not([hidden])) .status.ok > span { display: none; }
 .status.ok { color: var(--ok); }
 .status.mid { color: var(--warn); }
 .status.bad { color: var(--crit); }
@@ -1095,3 +1102,45 @@ body.potato *, body.potato *::before, body.potato *::after { animation: none !im
 body.potato :not(.hp-edge, .damage-fx), body.potato *::before, body.potato *::after { box-shadow: none !important; }
 body.potato :is(.body-scan, .body-halo, .body-ripple, .qt-fx) { display: none; }
 #potato-toggle.on > i { background: rgba(255, 181, 71, .5); }
+
+/* ------------------------------------------------------------ carte 3D (starmap-view.js, widgets-map.js) */
+.smap-tile { position: relative; padding: 0; overflow: hidden; background: radial-gradient(ellipse 80% 80% at 50% 45%, rgba(18, 42, 74, .75), rgba(4, 10, 20, .95)); }
+.smap-stage { position: absolute; inset: 0; touch-action: none; overflow: hidden; }
+.smap > canvas { position: absolute; inset: 0; display: block; }
+.smap-labels { position: absolute; inset: 0; pointer-events: none; }
+.smap-label { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 1rem; line-height: 1.25; color: color-mix(in srgb, var(--k) 45%, #fff); text-shadow: 0 0 .3rem #02060c, 0 0 .3rem #02060c, 0 0 .5rem #02060c; }
+.smap-label.c-star, .smap-label.c-planet { font-size: 1.25rem; font-weight: 600; letter-spacing: .04em; }
+.smap-label.big { font-size: 1.8rem; }
+.smap-label.mission { font-weight: 600; max-width: 22rem; overflow: hidden; text-overflow: ellipsis; }
+.smap-label.sel { color: #fff; text-decoration: underline; text-decoration-color: var(--k); text-decoration-thickness: .15rem; text-underline-offset: .25rem; }
+.smap-me { position: absolute; left: 0; top: 0; z-index: 2; color: var(--ok); }
+.smap-me i { position: absolute; left: -.9rem; top: -.9rem; width: 1.8rem; height: 1.8rem; border: .2rem solid currentColor; border-radius: 50%; box-shadow: 0 0 .8rem currentColor; }
+.smap-me i::after { content: ''; position: absolute; inset: .38rem; border-radius: 50%; background: currentColor; }
+.smap-me[data-kind="body"] i { border-style: dashed; }
+.smap-me[data-kind="last"], .smap-me[data-kind="system"] { color: #b9c7d6; }
+.smap-me[data-kind="last"] i::after, .smap-me[data-kind="system"] i::after { background: none; }
+.smap-me span { position: absolute; left: 1.4rem; top: -.75rem; padding: .1rem .5rem; border-radius: .35rem; background: rgba(3, 9, 17, .8); white-space: nowrap; font-size: 1.05rem; font-weight: 600; line-height: 1.3; }
+.smap-top { position: absolute; inset: .8rem .8rem auto; display: flex; justify-content: space-between; align-items: flex-start; gap: .8rem; pointer-events: none; }
+.smap-crumbs, .smap-tools { display: flex; gap: .4rem; }
+.smap-tile button { pointer-events: auto; display: flex; align-items: center; justify-content: center; gap: .5rem; min-height: 3.2rem; padding: 0 1rem; white-space: nowrap;
+  border: 1px solid var(--line); border-radius: .5rem; background: rgba(10, 24, 42, .85); color: var(--dim); font-size: 1.05rem; }
+.smap-tile button svg { width: 1.5rem; height: 1.5rem; }
+.smap-tile button.active { border-color: var(--cyan); background: rgba(24, 66, 100, .9); color: var(--text); }
+.smap-zoom { position: absolute; right: .8rem; bottom: .8rem; display: grid; gap: .4rem; }
+.smap-zoom button { width: 3.6rem; min-height: 3.6rem; padding: 0; }
+.smap-card { position: absolute; left: .8rem; bottom: .8rem; max-width: 34rem; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1.2rem; align-items: center; padding: .8rem 1rem;
+  border: 1px solid var(--line-hi); border-radius: .6rem; background: rgba(8, 19, 34, .94); }
+.smap-card small { color: var(--dim); font-size: 1rem; }
+.smap-card b { grid-column: 1; font-size: 1.4rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.smap-card span { grid-column: 1; font-size: 1.05rem; }
+.smap-card button { grid-area: 1 / 2 / 4 / 3; color: var(--text); border-color: var(--cyan); }
+.smap-msg { position: absolute; inset: 0; display: grid; place-items: center; color: var(--dim); font-size: 1.2rem; pointer-events: none; }
+.trip-list { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: .45rem; font-size: 1.05rem; }
+.trip-list div { flex: none; display: grid; }
+.trip-list b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trip-list small { color: var(--dim); font-size: .95rem; }
+.trip-list .cut b { color: var(--warn); }
+.trip-list p { margin: auto; color: var(--dim); }
+.smap-card { text-align: left; }
+/* bandeau de saut jamais déplacé par l'utilisateur : en bas de la carte, hors des boutons */
+body[data-page="map"] .qt-banner:not(.placed) { top: auto; bottom: 1.6rem; left: 35%; }

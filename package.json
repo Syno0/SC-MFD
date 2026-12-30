@@ -20,6 +20,8 @@
     "holo": "node server/holo.js",
     "app": "electron desktop/main.cjs --window",
     "app:mock": "electron desktop/main.cjs --window --mock",
+    "test": "node --test test/",
+    "starmap": "node --max-old-space-size=600 server/extract-starmap.js",
     "dist": "electron-builder --win --publish never"
   },
   "engines": {
@@ -46,7 +48,7 @@
     "files": [
       "desktop/**",
       "server/**",
-      "!server/{extract-proto,probe-raw,diag}.js",
+      "!server/{extract-proto,extract-starmap,p4k,probe-raw,diag}.js",
       "public/**",
       "proto/**",
       "LICENSE",

@@ -2,6 +2,7 @@
 import { SCTelemetry } from '../sc-telemetry.js';
 import { T, LOCALE, LANG, setLang, translatePage } from '../i18n.js';
 import { PAGES } from './pages.js';
+import { mapData } from './widgets-map.js';
 import { Dashboard, uidOf, readSaved } from './dashboard.js';
 import { WIDGETS, Journal, FightLog, prettySeat } from './widgets.js';
 import { createHoloView } from './holo-view.js';
@@ -21,6 +22,7 @@ translatePage();
 const $ = (s) => document.querySelector(s);
 const sc = new SCTelemetry();
 ctx.sc = sc;
+mapData().catch((e) => console.error('[map]', e)); // la position est suivie même si l'onglet Carte n'est pas affiché
 ctx.toast = (...a) => toast(...a);
 const state = {
   page: null, edit: false, drawer: false, lastFrame: 0,

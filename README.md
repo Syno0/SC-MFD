@@ -68,10 +68,12 @@ You can also build the installer yourself with `npm run dist`; it ends up in `di
 | What it reads | Why |
 |---|---|
 | The telemetry service provided by CIG in the game | Everything shown about your character and ship |
-| `Game.log` | What telemetry does not provide: server, purchases, combat log… |
+| `Game.log` | What telemetry does not provide: server, purchases, combat log, contract objective positions… |
 | The game's old logs (`logbackups`), first and last lines only | Your total play time. Start and end times are kept in `playtime.json`, in `%APPDATA%\sc-mfd` on your PC |
 | The game's 10 most recent old logs, up to 14 days old, in full | Injuries your character still has from earlier sessions. The time they were last cleared is kept in `injuries.json`, in the same folder |
 | `USER.cfg` and the game profile (`attributes.xml`) | Only to find the telemetry passphrase, which is only sent to the game on your PC |
+
+The map's place names and positions come with the app; it does not read your game files for them. Your last known position and latest jumps stay in the MFD's local storage.
 
 It does not read the game's memory or modify its files. Buttons go through the game's official telemetry actions.
 
@@ -141,6 +143,12 @@ The ship hologram with its shield faces, weapon status, countermeasures, targeti
 On every page, an orange warning appears when your hull or your health drops below 50%. Below 25%, it turns red and flashes.
 
 ![Low hull warning](docs/images/warning.webp)
+
+### Map
+
+A 3D map of Stanton, Pyro and Nyx, from the whole system down to each planet, moon and outpost. Drag to turn, pinch to zoom, tap a place for its details. It shows where you are, follows your quantum jumps live and lists the latest ones. Contract objectives appear when the game gives their coordinates.
+
+The game sends the name of the place you are at, not your coordinates. In open space, the map therefore shows your last known position, and near a planet it does not know the exact spot. It cannot set a quantum route either: the game offers no action for that.
 
 ### Session
 
@@ -269,6 +277,7 @@ Other commands:
 |---|---|
 | `npm run list-actions` | Lists the actions the game accepts |
 | `npm run diag` | Tests the connection to the game |
+| `npm run starmap` | Rebuilds the map data from the game files. Close the game first |
 | `npm run holo -- --all` | Downloads every hologram in advance (about 1.4 GB) |
 
 ## Building your own page
