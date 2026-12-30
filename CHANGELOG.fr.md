@@ -4,6 +4,11 @@
 
 Changements depuis la version 0.4.0. Les installeurs sont sur la [page des releases](https://github.com/Syno0/SC-MFD/releases).
 
+## À venir
+
+### Modifié
+- La popup de saut quantique reprend les couleurs et le style des tuiles.
+
 ## 0.5.5 (29/12/2026)
 
 ### Ajouté

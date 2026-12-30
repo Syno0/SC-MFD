@@ -4,6 +4,11 @@
 
 Changes since version 0.4.0. Installers are on the [releases page](https://github.com/Syno0/SC-MFD/releases).
 
+## Unreleased
+
+### Changed
+- The Quantum Travel popup now uses the same colors and style as the tiles.
+
 ## 0.5.5 (2026-12-29)
 
 ### Added

@@ -947,14 +947,14 @@ body.stale[data-page="session"] .w-content { opacity: 1; filter: none; }
 
 /* Bandeau de saut : déplaçable et redimensionnable (quantum.js movable). --u = unité de texte tirée de la taille du bandeau : tout grandit avec
    lui. Trois présentations selon la forme : large (défaut), haute (centrée), réduite (destination, temps et ligne de trajet seulement). */
-.qt-banner { --q: #8fb4ff; --q2: #7a5cff; position: fixed; top: 6.6rem; left: 50%; z-index: 8995; pointer-events: none;
+.qt-banner { --q: var(--cyan); position: fixed; top: 6.6rem; left: 50%; z-index: 8995; pointer-events: none;
   width: var(--bw, 40rem); height: var(--bh, 12rem); max-width: 100vw; max-height: 100vh;
   container: qt / size; transform: translate(-50%, -1rem); opacity: 0; transition: opacity .5s, transform .5s;
-  border: 1px solid color-mix(in srgb, var(--q) 45%, transparent); border-radius: 1rem;
-  background: radial-gradient(ellipse 70% 120% at 100% 0%, color-mix(in srgb, var(--q2) 30%, transparent), transparent 70%), linear-gradient(160deg, rgba(12, 20, 46, .96), rgba(5, 11, 24, .96));
-  box-shadow: 0 .6rem 2.4rem rgba(0, 0, 0, .55), 0 0 1.8rem color-mix(in srgb, var(--q2) 35%, transparent); }
-.qt-banner.align { --q: #ffbe5a; --q2: #ff8a3c; }
-.qt-banner.done { --q: var(--ok); --q2: #1fae7a; }
+  border: 1px solid color-mix(in srgb, var(--q) 55%, transparent); border-radius: .7rem;
+  background: linear-gradient(180deg, rgba(20, 41, 67, .97), rgba(7, 16, 29, .97)); /* celui des tuiles, opaque */
+  box-shadow: inset 0 1px 0 rgba(160, 220, 255, .12), 0 .6rem 2rem rgba(0, 0, 0, .6); }
+.qt-banner.align { --q: var(--warn); }
+.qt-banner.done { --q: var(--ok); }
 .qt-banner.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; touch-action: none; cursor: grab; }
 /* placé par l'utilisateur : --bx / --by = fraction de la place libre */
 .qt-banner.placed { left: calc(var(--bx) * 100%); top: calc(var(--by) * 100%); transform: translate(calc(var(--bx) * -100%), calc(var(--by) * -100%)); }
@@ -962,23 +962,22 @@ body.stale[data-page="session"] .w-content { opacity: 1; filter: none; }
 
 .qt-body { --u: min(2.5cqw, 8.33cqh); height: 100%; display: grid; padding: calc(var(--u) * 1) calc(var(--u) * 1.5); column-gap: calc(var(--u) * 1.5);
   grid-template: "state eta" auto "dest eta" 1fr "track track" auto "stats stats" auto / minmax(0, 1fr) auto; }
-.qt-body small { font-size: max(.7rem, calc(var(--u) * .85)); letter-spacing: .12em; text-transform: uppercase; color: color-mix(in srgb, var(--q) 70%, #9fb0d8); white-space: nowrap; }
-.qt-body b { font-weight: 600; color: #f1f5ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.qt-state { grid-area: state; display: flex; align-items: center; gap: .6em; min-width: 0; font-size: max(.75rem, calc(var(--u) * .95)); letter-spacing: .18em; text-transform: uppercase; color: var(--q); }
-.qt-state i { flex: none; width: .6em; height: .6em; border-radius: 50%; background: var(--q); box-shadow: 0 0 .7em var(--q); }
+.qt-body small { font-size: max(.7rem, calc(var(--u) * .85)); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); white-space: nowrap; }
+.qt-body b { font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* titre comme celui des tuiles (.tile-label) : trait de couleur à gauche */
+.qt-state { grid-area: state; display: flex; min-width: 0; padding-left: .55em; border-left: .22em solid var(--q); font-size: max(.75rem, calc(var(--u) * .95)); font-weight: 600; line-height: 1.4; letter-spacing: .1em; text-transform: uppercase; color: #a9bdd2; }
 .qt-state span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .qt-dest { grid-area: dest; align-self: center; min-width: 0; font-size: calc(var(--u) * 2.1); line-height: 1.2; }
 .qt-eta { grid-area: eta; align-self: center; display: flex; flex-direction: column; align-items: flex-end; }
-.qt-body .qt-eta b { overflow: visible; } /* halo du chiffre non coupé */
-.qt-eta b { font-size: calc(var(--u) * 3.6); line-height: 1; font-variant-numeric: tabular-nums; text-shadow: 0 0 .4em color-mix(in srgb, var(--q) 70%, transparent); }
+.qt-eta b { font-size: calc(var(--u) * 3.6); line-height: 1; font-variant-numeric: tabular-nums; font-weight: 700; letter-spacing: .03em; }
 /* ligne de trajet : départ (point), vaisseau (flèche au bout du trait), arrivée (anneau) */
-.qt-track { grid-area: track; position: relative; height: calc(var(--u) * .35); margin: calc(var(--u) * .8) calc(var(--u) * .7); border-radius: 1rem; background: color-mix(in srgb, var(--q) 18%, transparent); }
+.qt-track { grid-area: track; position: relative; height: calc(var(--u) * .35); margin: calc(var(--u) * .8) calc(var(--u) * .7); border-radius: 1rem; background: rgba(110, 190, 255, .16); }
 .qt-track::before, .qt-track::after { content: ''; position: absolute; top: 50%; width: calc(var(--u) * 1); height: calc(var(--u) * 1); border-radius: 50%; transform: translate(-50%, -50%); }
-.qt-track::before { left: 0; background: var(--q2); }
-.qt-track::after { left: 100%; border: calc(var(--u) * .2) solid var(--q); background: #0a1226; }
-.qt-track i { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: inherit; background: linear-gradient(90deg, var(--q2), var(--q)); }
+.qt-track::before { left: 0; background: var(--q); }
+.qt-track::after { left: 100%; border: calc(var(--u) * .2) solid var(--q); background: #0b1828; }
+.qt-track i { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: inherit; background: var(--q); }
 .qt-track i::after { content: ''; position: absolute; z-index: 1; left: 100%; top: 50%; width: calc(var(--u) * 1.6); height: calc(var(--u) * 1.4); transform: translate(-50%, -50%);
-  background: #fff; clip-path: polygon(0 0, 100% 50%, 0 100%, 28% 50%); }
+  background: var(--text); clip-path: polygon(0 0, 100% 50%, 0 100%, 28% 50%); }
 .qt-banner.done .qt-track i::after { display: none; }
 .qt-banner.done .qt-track::after { background: var(--q); }
 .qt-stats { grid-area: stats; display: flex; gap: calc(var(--u) * 2); min-width: 0; }
@@ -1014,11 +1013,11 @@ body.stale[data-page="session"] .w-content { opacity: 1; filter: none; }
 
 /* coins : zones de redimensionnement, larges pour le doigt, repères visibles */
 .qt-corner { position: absolute; width: 2.6rem; height: 2.6rem; }
-.qt-corner::before { content: ''; position: absolute; width: .9rem; height: .9rem; border: .16rem solid var(--q); opacity: .75; }
-.qt-corner[data-corner="nw"] { top: -.4rem; left: -.4rem; cursor: nwse-resize; } .qt-corner[data-corner="nw"]::before { top: .4rem; left: .4rem; border-width: .16rem 0 0 .16rem; border-top-left-radius: 1rem; }
-.qt-corner[data-corner="ne"] { top: -.4rem; right: -.4rem; cursor: nesw-resize; } .qt-corner[data-corner="ne"]::before { top: .4rem; right: .4rem; border-width: .16rem .16rem 0 0; border-top-right-radius: 1rem; }
-.qt-corner[data-corner="sw"] { bottom: -.4rem; left: -.4rem; cursor: nesw-resize; } .qt-corner[data-corner="sw"]::before { bottom: .4rem; left: .4rem; border-width: 0 0 .16rem .16rem; border-bottom-left-radius: 1rem; }
-.qt-corner[data-corner="se"] { bottom: -.4rem; right: -.4rem; cursor: nwse-resize; } .qt-corner[data-corner="se"]::before { bottom: .4rem; right: .4rem; border-width: 0 .16rem .16rem 0; border-bottom-right-radius: 1rem; }
+.qt-corner::before { content: ''; position: absolute; width: .9rem; height: .9rem; border: .16rem solid var(--q); opacity: .8; }
+.qt-corner[data-corner="nw"] { top: -.4rem; left: -.4rem; cursor: nwse-resize; } .qt-corner[data-corner="nw"]::before { top: .4rem; left: .4rem; border-width: .16rem 0 0 .16rem; border-top-left-radius: .7rem; }
+.qt-corner[data-corner="ne"] { top: -.4rem; right: -.4rem; cursor: nesw-resize; } .qt-corner[data-corner="ne"]::before { top: .4rem; right: .4rem; border-width: .16rem .16rem 0 0; border-top-right-radius: .7rem; }
+.qt-corner[data-corner="sw"] { bottom: -.4rem; left: -.4rem; cursor: nesw-resize; } .qt-corner[data-corner="sw"]::before { bottom: .4rem; left: .4rem; border-width: 0 0 .16rem .16rem; border-bottom-left-radius: .7rem; }
+.qt-corner[data-corner="se"] { bottom: -.4rem; right: -.4rem; cursor: nwse-resize; } .qt-corner[data-corner="se"]::before { bottom: .4rem; right: .4rem; border-width: 0 .16rem .16rem 0; border-bottom-right-radius: .7rem; }
 #qt-toggle.on > i { background: rgba(110, 120, 255, .6); }
 @media (prefers-reduced-motion: reduce) { .qt-fx.on .qt-glow { animation: none; } }
 
